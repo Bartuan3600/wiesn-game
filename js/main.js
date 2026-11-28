@@ -139,6 +139,10 @@ const POSES = {
   hackerfront: { e: 8, n: 168, yaw: -Math.PI / 2, pitch: 0.14, zoom: 1.35 },
   hacker34: { e: 14, n: 102, yaw: -2.55, pitch: 0.18, zoom: 1.15 },
   hackergarden: { e: -32, n: 120, yaw: Math.PI / 2, pitch: 0.32, zoom: 0.9 },
+  gardenside: { e: -47.2, n: 119.3, yaw: Math.PI / 2, pitch: 0.42, zoom: 0.62 },
+  garden34: { e: -46.2, n: 120.6, yaw: 1.15, pitch: 0.48, zoom: 0.58 },
+  hallside: { e: 8.4, n: 0, yaw: 0, pitch: 0.2, zoom: 0.55 },
+  hall34: { e: 6.2, n: 0, yaw: 0.7, pitch: 0.25, zoom: 0.6 },
   hof: { e: 1, n: 252, yaw: -Math.PI / 2, pitch: 0.16, zoom: 0.72 },
   loewen: { e: 12, n: -70, yaw: Math.PI / 2, pitch: 0.16, zoom: 0.72 },
 };
@@ -253,14 +257,22 @@ document.getElementById('pauseHelp').addEventListener('click', () => {
 if (params.has('autostart') || shot) begin();
 if (shot === 'overview') document.body.classList.add('is-overview');
 if (shot === 'map') ui.setMapOpen(true);
-if (shot === 'interior') {
+if (shot === 'interior' || shot.startsWith('hall')) {
   const pose = interior.enter({ x: player.position.x, z: player.position.z, yaw: 0 });
   player.position.set(pose.x, 0, pose.z);
   player.rotation.y = 0;
   input.state.yaw = 0;
+  if (shot.startsWith('hall')) {
+    const view = POSES[shot];
+    player.position.set(view.e, 0, pose.z + (shot === 'hallside' ? 12 : 11));
+    player.rotation.y = view.yaw;
+    input.state.yaw = view.yaw;
+    input.state.pitch = view.pitch;
+    input.state.zoom = view.zoom;
+  }
   if (scene.fog) scene.fog.density = 0.0065;
   camera.position.copy(chaseOffset().position);
-  lookAt.set(pose.x, 1.28, pose.z + 1.1);
+  lookAt.set(player.position.x, 1.1, player.position.z + 1.1);
 }
 
 window.addEventListener('keydown', (e) => {

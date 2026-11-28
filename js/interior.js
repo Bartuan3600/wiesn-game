@@ -73,9 +73,11 @@ export function createInterior(scene) {
     boxes.push({ minX: 3.2, maxX: HALF_W, minZ: ORIGIN_Z - HALF_L - 0.6, maxZ: ORIGIN_Z - HALF_L + 0.5 });
 
     const table = new THREE.InstancedMesh(new THREE.BoxGeometry(2.4, 0.12, 6.2), woodMat, 40);
-    const bench = new THREE.InstancedMesh(new THREE.BoxGeometry(0.42, 0.42, 6), woodMat, 80);
+    const bench = new THREE.InstancedMesh(new THREE.BoxGeometry(0.32, 0.06, 5.6), woodMat, 80);
+    const benchLeg = new THREE.InstancedMesh(new THREE.BoxGeometry(0.08, 0.44, 0.08), woodMat, 320);
     let ti = 0;
     let bi = 0;
+    let li = 0;
     for (const side of [-1, 1]) {
       for (const row of [10, 15]) {
         for (let i = 0; i < 8; i++) {
@@ -87,16 +89,25 @@ export function createInterior(scene) {
           dummy.updateMatrix();
           table.setMatrixAt(ti++, dummy.matrix);
           for (const b of [-1, 1]) {
-            dummy.position.set(x + b * 1.55, 0.28, z);
+            const bx = x + b * 1.7;
+            dummy.position.set(bx, 0.47, z);
+            dummy.rotation.set(0, 0, 0);
+            dummy.scale.set(1, 1, 1);
             dummy.updateMatrix();
             bench.setMatrixAt(bi++, dummy.matrix);
+            for (const end of [-2.4, 2.4]) {
+              dummy.position.set(bx, 0.22, z + end);
+              dummy.updateMatrix();
+              benchLeg.setMatrixAt(li++, dummy.matrix);
+            }
           }
         }
       }
     }
     table.count = ti;
     bench.count = bi;
-    group.add(table, bench);
+    benchLeg.count = li;
+    group.add(table, bench, benchLeg);
     for (const side of [-1, 1]) {
       for (let i = 0; i < 4; i++) {
         const z0 = -34 + i * 16;

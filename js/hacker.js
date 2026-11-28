@@ -470,15 +470,20 @@ function addTable(group, e, n, y0, topMat, legMat) {
   const legs = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.7, 0.08), legMat);
   legs.position.set(e, y0 + 0.4, -n);
   group.add(legs);
-  for (const s of [-0.42, 0.42]) {
-    const bench = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.08, 0.28), topMat);
-    bench.position.set(e, y0 + 0.46, -(n + s));
+  for (const s of [-0.72, 0.72]) {
+    const bench = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.06, 0.32), topMat);
+    bench.position.set(e, y0 + 0.47, -(n + s));
     group.add(bench);
+    for (const end of [-0.9, 0.9]) {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.44, 0.08), legMat);
+      leg.position.set(e + end, y0 + 0.22, -(n + s));
+      group.add(leg);
+    }
   }
 }
 
 function pushSeats(seats, e, n, rot) {
-  for (const side of [-0.46, 0.46]) {
+  for (const side of [-0.72, 0.72]) {
     for (const along of [-0.5, 0.5]) {
       seats.push({
         x: e + along,

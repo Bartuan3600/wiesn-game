@@ -35,10 +35,42 @@ function bendLegs(root) {
     if (name.includes('upleg') || name.includes('thigh')) thighs.push(bone);
     else if (name.includes('leg') && !name.includes('up')) shins.push(bone);
   });
+  const leftThigh = thighs.find((bone) => /left/i.test(bone.name)) || thighs[0];
+  const leftShin = shins.find((bone) => /left/i.test(bone.name)) || shins[0];
   root.updateMatrixWorld(true);
-  for (const bone of thighs) bendAroundWorldX(bone, -Math.PI / 2);
+  const thighAngle = solveSwing(leftThigh, leftShin, -0.04, 0.2);
+  for (const bone of thighs) bendAroundWorldX(bone, thighAngle);
   root.updateMatrixWorld(true);
-  for (const bone of shins) bendAroundWorldX(bone, Math.PI / 2);
+  const leftFoot = findBone(root, /leftfoot/i);
+  const shinAngle = solveSwing(leftShin, leftFoot, -0.36, -0.05);
+  for (const bone of shins) bendAroundWorldX(bone, shinAngle);
+  root.updateMatrixWorld(true);
+}
+
+function solveSwing(pivot, tip, targetDy, minForward) {
+  if (!pivot || !tip) return 0;
+  const a = new THREE.Vector3();
+  const b = new THREE.Vector3();
+  pivot.getWorldPosition(a);
+  tip.getWorldPosition(b);
+  const dy = b.y - a.y;
+  const dz = b.z - a.z;
+  let best = 0;
+  let bestErr = 1e9;
+  for (let deg = -120; deg <= 120; deg += 2) {
+    const th = deg * Math.PI / 180;
+    const c = Math.cos(th);
+    const s = Math.sin(th);
+    const y = dy * c - dz * s;
+    const z = dy * s + dz * c;
+    if (z < minForward) continue;
+    const err = Math.abs(y - targetDy);
+    if (err < bestErr) {
+      bestErr = err;
+      best = th;
+    }
+  }
+  return best;
 }
 
 function ownMaterial(source) {
@@ -98,7 +130,13 @@ function bakePose(proto, sit) {
   });
   mixer.stopAllAction();
   if (!geo) return null;
-  if (sit) geo.translate(-anchor.x, 0.52 - anchor.y, -anchor.z);
+  if (sit) {
+    geo.computeBoundingBox();
+    const foot = geo.boundingBox.min.y;
+    geo.translate(-anchor.x, -foot, -anchor.z);
+    const hipY = anchor.y - foot;
+    if (hipY < 0.5) geo.translate(0, 0.5 - hipY, 0);
+  }
   else {
     geo.computeBoundingBox();
     const box = geo.boundingBox;
@@ -136,7 +174,7 @@ function interiorSpots(countCap) {
         const tz = -30 + i * 8;
         const tx = side * row;
         for (const bench of [-1, 1]) {
-          const x = tx + bench * 1.55;
+          const x = tx + bench * 1.7;
           const yaw = x < tx ? Math.PI / 2 : -Math.PI / 2;
           for (const along of [-1.8, -0.6, 0.6, 1.8]) {
             spots.push({ x, y: 0, z: tz + along, yaw, sit: true, female: spots.length % 3 === 0 });
@@ -245,7 +283,7 @@ export function spawnGuests(scene, prototypes, interiorGroup, { mobile = false }
   const size = new THREE.Vector3();
   posed[0].stand.boundingBox.getSize(size);
   api.standBox = [size.x, size.y, size.z].map((n) => +n.toFixed(2));
-  api.verts = posed[0].stand.userData.verts || posed[0].stand.attributes.position.count;
+  api.verts = posed[0].stand.attributes.position.count;
 
   const waiters = [];
   const staff = prototypes.filter((p) => /waiter|kellner|waitress|bedienung/i.test(p.file));
