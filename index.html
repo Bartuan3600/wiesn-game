@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <title>Auf der Wiesn</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bangers&display=swap">
@@ -81,10 +81,13 @@
   </aside>
 
   <div id="touch">
-    <div id="stick" aria-label="Steuerung"><div id="knob"></div></div>
-    <div class="buttons">
-      <button id="sprintBtn" type="button">Rennen</button>
+    <div id="stick" aria-label="Bewegen"><div id="knob"></div></div>
+    <div id="touchButtons">
+      <button id="touchUse" type="button" hidden>E</button>
       <button id="touchMap" type="button">Plan</button>
+      <button id="sprintBtn" type="button" aria-pressed="false">Rennen</button>
+      <button id="touchLights" type="button">Licht</button>
+      <button id="touchFull" type="button">Vollbild</button>
     </div>
   </div>
 
@@ -92,7 +95,9 @@
   <script>
     document.getElementById('mapClose').addEventListener('click', () => document.getElementById('mapBtn').click());
     document.getElementById('touchMap').addEventListener('click', () => document.getElementById('mapBtn').click());
-    document.getElementById('qualityBtn').addEventListener('click', () => window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyQ' })));
+    const lights = () => window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyQ' }));
+    document.getElementById('qualityBtn').addEventListener('click', lights);
+    document.getElementById('touchLights').addEventListener('click', lights);
   </script>
 </body>
 </html>

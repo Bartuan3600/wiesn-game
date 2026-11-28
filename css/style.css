@@ -8,7 +8,16 @@
 }
 
 * { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; background: #1a140f; overflow: hidden; }
+html, body {
+  margin: 0;
+  height: 100%;
+  background: #1a140f;
+  overflow: hidden;
+  touch-action: none;
+  overscroll-behavior: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
 button, canvas { font: inherit; }
 button { cursor: pointer; }
 
@@ -165,49 +174,72 @@ kbd {
 .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
 
 #touch { display: none; }
+body.touch-ui #touch { display: block; }
+body.touch-ui #hint,
+body.touch-ui .hud-actions { display: none; }
+body.touch-ui #minimapWrap { left: 16px; bottom: 158px; width: 112px; }
+body.touch-ui #minimap { width: 112px; height: 112px; }
+body.touch-ui #areaName { font-size: 18px; }
+body.touch-ui #prompt,
+body.touch-ui #toast { bottom: 168px; max-width: calc(100% - 280px); }
+body.touch-ui #saHud { transform: scale(0.86); transform-origin: top right; }
 #stick {
   position: fixed;
-  left: 18px;
-  bottom: 18px;
-  width: 116px;
-  height: 116px;
+  left: 16px;
+  bottom: 16px;
+  width: 128px;
+  height: 128px;
   border-radius: 50%;
   background: rgba(20, 14, 10, 0.4);
   border: 2px solid rgba(246, 236, 212, 0.45);
-  z-index: 4;
+  z-index: 5;
   touch-action: none;
 }
 #knob {
   position: absolute;
   left: 50%;
   top: 50%;
-  width: 52px;
-  height: 52px;
+  width: 56px;
+  height: 56px;
   border-radius: 50%;
-  background: rgba(246, 236, 212, 0.88);
+  background: rgba(246, 236, 212, 0.9);
   transform: translate(-50%, -50%);
 }
-#touch .buttons {
+#touchButtons {
   position: fixed;
-  right: 16px;
-  bottom: 18px;
-  z-index: 4;
+  right: 12px;
+  bottom: 12px;
+  z-index: 5;
   display: flex;
   flex-direction: column;
   gap: 8px;
+  touch-action: none;
+}
+#touchButtons button {
+  min-width: 64px;
+  min-height: 56px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1px solid rgba(246, 236, 212, 0.45);
+  background: rgba(16, 12, 10, 0.72);
+  color: #f6ecd4;
+  font-weight: 750;
+  font-size: 16px;
+}
+#touchButtons button.on,
+#sprintBtn[aria-pressed="true"] { background: #f3e6cc; color: #2a2118; }
+#touchUse { background: #f3e6cc; color: #2a2118; }
+@media (orientation: landscape) and (max-height: 520px) {
+  body.touch-ui #saHud { transform: scale(0.7); transform-origin: top right; }
+  body.touch-ui #minimapWrap { bottom: 118px; width: 88px; }
+  body.touch-ui #minimap { width: 88px; height: 88px; }
+  #stick { width: 104px; height: 104px; }
+  #knob { width: 46px; height: 46px; }
+  #touchButtons button { min-height: 48px; min-width: 56px; padding: 8px 10px; }
+  body.touch-ui #prompt { bottom: 16px; }
 }
 
-@media (pointer: coarse), (max-width: 800px) {
-  #hint { display: none; }
-  #touch { display: block; }
-  #minimapWrap { bottom: 148px; width: 132px; }
-  #minimap { width: 132px; height: 132px; }
-  .location b { font-size: 18px; }
-  .hud-actions { display: none; }
-  #prompt, #toast { bottom: 150px; }
-  #mapPanel { inset: 8px; }
-}
-
+body.map-open #touch,
 body.map-open .location,
 body.map-open .hud-actions,
 body.map-open #minimapWrap,

@@ -22,7 +22,7 @@ Dann [http://127.0.0.1:8731](http://127.0.0.1:8731) öffnen. Alternativ `npx ser
 - **M**: Lageplan
 - **Q**: Bildqualität (Lichter und Kränze)
 - **B**: leichte Bewegungsunschärfe an und aus
-- Am Handy: linker Stick, rechts wischen zum Schwenken, Button **Rennen**
+- Am Handy: linker Stick (hoch = vorwärts zur Kamera, rechts = rechts, voll durchgedrückt = Rennen), rechte Hälfte schwenkt, zwei Finger zoomen. Unten rechts: E am Eingang, Plan, Rennen, Licht, Vollbild. Tastatur und Maus blenden die Touch-Fläche aus.
 
 Die Figur startet am Haupteingang im Norden und blickt die Wirtsbudenstraße nach Süden hinunter.
 

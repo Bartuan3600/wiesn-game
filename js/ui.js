@@ -241,6 +241,8 @@ export function createUI() {
     setPrompt(text) {
       promptEl.hidden = !text;
       promptEl.textContent = text || '';
+      const use = document.getElementById('touchUse');
+      if (use) use.hidden = !text;
     },
     toast(text) {
       toastEl.hidden = false;

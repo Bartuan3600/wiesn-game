@@ -2,7 +2,7 @@ import * as THREE from './three.module.js';
 import { spawn, groundY, placeName, tents, rides } from './layout.js';
 import { createWorld } from './world.js';
 import { createCollision } from './collide.js';
-import { createInput } from './input.js';
+import { createInput, moveVector } from './input.js';
 import { createPlayerController } from './player.js';
 import { createCrowd } from './crowd.js';
 import { createUI } from './ui.js';
@@ -245,34 +245,8 @@ function frame() {
     input.state.sprint = shot === 'run';
   }
 
-  let gaitSpeed = 0;
-  let gaitSprint = false;
-  if (started && !ui.mapOpen && shot !== 'overview') {
-    let f = input.state.forward;
-    let s = input.state.strafe;
-    const mag = Math.hypot(f, s);
-    if (mag > 1) { f /= mag; s /= mag; }
-    const moving = mag > 0.08;
-    const speed = moving ? (input.state.sprint ? 8.4 : 4.35) : 0;
-    gaitSpeed = speed;
-    gaitSprint = !!(input.state.sprint && moving);
-    const yaw = input.state.yaw;
-    const dx = (Math.sin(yaw) * f + Math.cos(yaw) * s) * speed * dt;
-    const dz = (Math.cos(yaw) * f - Math.sin(yaw) * s) * speed * dt;
-    const next = interior.active
-      ? slideInterior(dx, dz)
-      : collision.move(player.position.x, player.position.z, dx, dz, radius, circles);
-    player.position.x = next.x;
-    player.position.z = next.z;
-    if (moving) {
-      const face = Math.atan2(dx, dz);
-      let delta = face - player.rotation.y;
-      while (delta > Math.PI) delta -= Math.PI * 2;
-      while (delta < -Math.PI) delta += Math.PI * 2;
-      player.rotation.y += delta * Math.min(1, dt * 12);
-    }
-  }
-  rig.update(dt, gaitSpeed, gaitSprint);
+  const gait = applyLocomotion(dt, circles);
+  rig.update(dt, gait.speed, gait.sprint);
 
   player.position.y = interior.active ? 0 : groundY(player.position.x);
   blob.position.set(player.position.x, player.position.y + 0.04, player.position.z);
@@ -365,7 +339,11 @@ function frame() {
   api.frames++;
   if (!api.ready) {
     api.ready = true;
-    if (params.has('test')) api.test = selfTest();
+    if (params.get('test') === '1') api.test = selfTest();
+    if (params.get('test') === 'touch' && !api.touchStarted) {
+      api.touchStarted = true;
+      runTouchTest();
+    }
   }
 }
 
@@ -383,6 +361,112 @@ const api = {
   shot,
 };
 window.__WIESN__ = api;
+
+function applyLocomotion(dt, circles) {
+  const idle = { speed: 0, sprint: false };
+  if (!started || ui.mapOpen || shot === 'overview') return idle;
+  let f = input.state.forward;
+  let s = input.state.strafe;
+  const mag = Math.hypot(f, s);
+  const moving = mag > 0.08;
+  if (mag > 0) { f /= mag; s /= mag; }
+  const run = input.state.sprint || (input.state.usingStick && mag > 0.82);
+  const scale = input.state.usingStick ? Math.min(1, mag) : 1;
+  const speed = moving ? (run ? 8.4 : 4.35) * scale : 0;
+  const yaw = input.state.yaw;
+  const step = moveVector(yaw, f, s);
+  const dx = step.x * speed * dt;
+  const dz = step.z * speed * dt;
+  const next = interior.active
+    ? slideInterior(dx, dz)
+    : collision.move(player.position.x, player.position.z, dx, dz, radius, circles);
+  player.position.x = next.x;
+  player.position.z = next.z;
+  if (moving) {
+    const face = Math.atan2(dx, dz);
+    let delta = face - player.rotation.y;
+    while (delta > Math.PI) delta -= Math.PI * 2;
+    while (delta < -Math.PI) delta += Math.PI * 2;
+    player.rotation.y += delta * Math.min(1, dt * 12);
+  }
+  return { speed, sprint: !!(run && moving) };
+}
+
+function firePointer(el, type, x, y, id) {
+  el.dispatchEvent(new PointerEvent(type, {
+    bubbles: true,
+    cancelable: true,
+    pointerId: id,
+    pointerType: 'touch',
+    clientX: x,
+    clientY: y,
+    button: 0,
+    buttons: type === 'pointerup' ? 0 : 1,
+    isPrimary: true,
+  }));
+}
+
+async function runTouchTest() {
+  document.body.classList.add('touch-ui', 'playing');
+  const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  const stick = document.getElementById('stick');
+  const results = {};
+  async function drag(name, sx, sy) {
+    input.state.yaw = 0;
+    player.position.set(8, groundY(8), -180);
+    const rect = stick.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    const reach = rect.width / 2 - 12;
+    firePointer(stick, 'pointerdown', cx, cy, 11);
+    firePointer(stick, 'pointermove', cx + sx * reach, cy + sy * reach, 11);
+    input.sample();
+    const a = { x: player.position.x, z: player.position.z };
+    results[name + 'State'] = {
+      forward: +input.state.forward.toFixed(3),
+      strafe: +input.state.strafe.toFixed(3),
+      usingStick: !!input.state.usingStick,
+      rect: Math.round(rect.width),
+      reach: Math.round(reach),
+    };
+    for (let i = 0; i < 40; i++) applyLocomotion(1 / 60, []);
+    await wait(50);
+    const b = { x: player.position.x, z: player.position.z };
+    firePointer(window, 'pointerup', cx, cy, 11);
+    await wait(60);
+    results[name] = { x: +(b.x - a.x).toFixed(3), z: +(b.z - a.z).toFixed(3) };
+  }
+  await wait(400);
+  const frameMark = api.frames;
+  await drag('up', 0, -1);
+  results.framesDuringUp = api.frames - frameMark;
+  results.blockedAtSpot = collision.blocked(8, -180, 0.42);
+  results.started = started;
+  await drag('down', 0, 1);
+  await drag('right', 1, 0);
+  await drag('left', -1, 0);
+  const canvas = renderer.domElement;
+  const yawBefore = input.state.yaw;
+  const pitchBefore = input.state.pitch;
+  const x = innerWidth * 0.78;
+  const y = innerHeight * 0.45;
+  firePointer(canvas, 'pointerdown', x, y, 21);
+  firePointer(canvas, 'pointermove', x + 90, y, 21);
+  const turnedRight = input.state.yaw < yawBefore;
+  firePointer(canvas, 'pointermove', x + 90, y - 50, 21);
+  const lookedUp = input.state.pitch < pitchBefore;
+  firePointer(canvas, 'pointerup', x, y, 21);
+  const pass = results.up.z > 0.15 && Math.abs(results.up.x) < Math.abs(results.up.z)
+    && results.down.z < -0.15
+    && results.right.x < -0.15
+    && results.left.x > 0.15
+    && turnedRight && lookedUp;
+  const report = { pass, results, turnedRight, lookedUp };
+  const node = document.getElementById('testOut');
+  node.hidden = false;
+  node.textContent = JSON.stringify(report);
+  api.touchTest = report;
+}
 
 function selfTest() {
   const hof = tents.find((t) => t.id === 'hofbraeu');
