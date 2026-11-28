@@ -1,6 +1,12 @@
 [
-  { "file": "npc01_old_bavarian_man.glb", "gender": "m" },
-  { "file": "npc02_chubby_man.glb", "gender": "m" },
-  { "file": "npc03_young_man_janker.glb", "gender": "m" },
-  { "file": "npc04_tourist_man.glb", "gender": "m" }
+  {"file": "npc01_old_bavarian_man.glb", "gender": "m"},
+  {"file": "npc02_chubby_man.glb", "gender": "m"},
+  {"file": "npc03_young_man_janker.glb", "gender": "m"},
+  {"file": "npc04_tourist_man.glb", "gender": "m"},
+  {"file": "npc05_waiter_kellner.glb", "gender": "m"},
+  {"file": "npc06_young_woman_dirndl.glb", "gender": "f"},
+  {"file": "npc07_middleaged_woman_dark_dirndl.glb", "gender": "f"},
+  {"file": "npc08_waitress_dirndl.glb", "gender": "f"},
+  {"file": "npc09_young_woman_short_dirndl.glb", "gender": "f"},
+  {"file": "npc10_tourist_woman.glb", "gender": "f"}
 ]
