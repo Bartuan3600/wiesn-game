@@ -24,37 +24,23 @@
       <h1>Auf der <em>Wiesn.</em></h1>
       <p>Spätnachmittag zwischen den Festzelten. Die Wirtsbudenstraße führt nach Süden, die Bavaria steht im Westen über der Oidn Wiesn.</p>
       <button id="start" type="button">Durch den Haupteingang</button>
-      <small>WASD laufen · Umschalt rennen · Maus ziehen · M Lageplan</small>
+      <small>WASD · Umschalt rennen · Leertaste springen · E · M Karte · Esc Pause</small>
     </div>
   </div>
 
-  <div class="hud-actions hud">
-    <button id="lookBtn" type="button">Mausblick</button>
-    <button id="mapBtn" type="button" aria-controls="mapPanel" aria-expanded="false">Plan <kbd>M</kbd></button>
-    <button id="qualityBtn" type="button">Bild <kbd>Q</kbd></button>
-  </div>
-
-  <div id="saHud" aria-hidden="true">
-    <div class="fist" title="Faust">
-      <svg viewBox="0 0 64 64" aria-hidden="true">
-        <path fill="#f4f4f4" d="M18 30c0-4 3-8 8-8 2 0 3 1 4 2 1-3 4-6 8-6 5 0 8 4 8 8v4c3 1 6 4 6 8v8c0 8-6 14-16 14H28C20 60 14 52 14 42v-6c0-3 2-5 4-6z"/>
-        <path fill="#111" d="M26 24v8M34 22v10M42 24v8" stroke="#111" stroke-width="2"/>
-      </svg>
-    </div>
-    <div class="meters">
-      <div class="health"><i></i></div>
-      <div class="mini"><b>ALKOHOL</b><i style="width:72%"></i></div>
-      <div class="mini"><b>PATRIOT.</b><i class="blue" style="width:64%"></i></div>
-      <div class="mini"><b>CHAR.</b><i class="pink" style="width:48%"></i></div>
-    </div>
+  <div id="saHud">
     <div class="readout">
       <div id="clock">18:22</div>
       <div id="money">$00002042</div>
+      <div class="alk" title="Alkoholpegel"><b>ALKOHOL</b><i></i></div>
     </div>
+    <button id="pauseBtn" type="button" aria-label="Pause" aria-controls="pauseMenu">II</button>
   </div>
 
   <div id="minimapWrap">
-    <canvas id="minimap" width="220" height="220" aria-label="Rundkarte"></canvas>
+    <button id="mapBtn" type="button" aria-controls="mapPanel" aria-expanded="false" aria-label="Karte">
+      <canvas id="minimap" width="220" height="220"></canvas>
+    </button>
     <div id="areaName">Theresienwiese</div>
   </div>
 
@@ -83,21 +69,32 @@
   <div id="touch">
     <div id="stick" aria-label="Bewegen"><div id="knob"></div></div>
     <div id="touchButtons">
-      <button id="touchUse" type="button" hidden>E</button>
-      <button id="touchMap" type="button">Plan</button>
-      <button id="sprintBtn" type="button" aria-pressed="false">Rennen</button>
-      <button id="touchLights" type="button">Licht</button>
-      <button id="touchFull" type="button">Vollbild</button>
+      <button id="jumpBtn" type="button">Sprung</button>
+      <div class="touch-row">
+        <button id="touchUse" type="button" hidden>E</button>
+        <button id="sprintBtn" type="button" aria-pressed="false">Sprint</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="pauseMenu" hidden>
+    <div class="pause-card" role="dialog" aria-modal="true" aria-labelledby="pauseTitle">
+      <h2 id="pauseTitle">Pause</h2>
+      <button id="resumeBtn" type="button">Fortsetzen</button>
+      <button id="pauseMap" type="button">Karte</button>
+      <button id="pauseLight" type="button">Licht · Tag</button>
+      <button id="pauseFull" type="button">Vollbild</button>
+      <button id="pauseHelp" type="button">Steuerung</button>
+      <div id="helpBox" hidden>
+        <p><b>Tastatur.</b> WASD oder Pfeile laufen, Umschalt rennt, Leertaste springt, E redet oder betritt, M öffnet die Karte, Esc pausiert.</p>
+        <p><b>Touch.</b> Der Stick erscheint unter dem Daumen. Kurz geschoben ist Gehen, ganz durchgedrückt ist Rennen. Rechts: Sprung, Aktion, Sprint. Wischen dreht die Kamera, Ziehen mit zwei Fingern zoomt.</p>
+      </div>
     </div>
   </div>
 
   <script type="module" src="js/main.js"></script>
   <script>
     document.getElementById('mapClose').addEventListener('click', () => document.getElementById('mapBtn').click());
-    document.getElementById('touchMap').addEventListener('click', () => document.getElementById('mapBtn').click());
-    const lights = () => window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyQ' }));
-    document.getElementById('qualityBtn').addEventListener('click', lights);
-    document.getElementById('touchLights').addEventListener('click', lights);
   </script>
 </body>
 </html>

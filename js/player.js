@@ -85,15 +85,17 @@ export function createPlayerController(root) {
     return { clips: clipNames, height: TARGET_HEIGHT, url };
   }
 
-  function update(dt, speed, sprint) {
+  function update(dt, speed, sprint, airborne) {
     phase += dt * (sprint ? 13 : 8.5);
     if (mixer) {
-      const name = speed < 0.2 ? 'idle' : sprint ? 'run' : 'walk';
-      fadeTo(name);
+      if (!airborne) {
+        const name = speed < 0.2 ? 'idle' : sprint ? 'run' : 'walk';
+        fadeTo(name);
+      }
       mixer.update(dt);
       return;
     }
-    if (fallback) stepFigure(fallback, phase, speed > 0.2, sprint);
+    if (fallback) stepFigure(fallback, phase, speed > 0.2 && !airborne, sprint);
   }
 
   return {

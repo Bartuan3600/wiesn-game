@@ -91,7 +91,7 @@ const sky = new THREE.Mesh(
   new THREE.ShaderMaterial({
     side: THREE.BackSide,
     depthWrite: false,
-    uniforms: { sun: { value: world.sunDir.clone() } },
+    uniforms: { sun: { value: world.sunDir.clone() }, night: { value: 0 } },
     vertexShader: `
       varying vec3 vDir;
       void main() {
@@ -102,6 +102,7 @@ const sky = new THREE.Mesh(
     fragmentShader: `
       varying vec3 vDir;
       uniform vec3 sun;
+      uniform float night;
       void main() {
         vec3 dir = normalize(vDir);
         float h = dir.y;
@@ -111,6 +112,7 @@ const sky = new THREE.Mesh(
         float glow = pow(max(dot(dir, normalize(sun)), 0.0), 5.0);
         col += vec3(1.0, 0.82, 0.5) * disc;
         col += vec3(0.9, 0.45, 0.18) * glow * 0.28;
+        col = mix(col, vec3(0.04, 0.06, 0.12), night);
         gl_FragColor = vec4(col, 1.0);
       }
     `,
@@ -208,8 +210,37 @@ function begin() {
 }
 
 document.getElementById('start').addEventListener('click', begin);
-document.getElementById('lookBtn').addEventListener('click', () => {
-  renderer.domElement.requestPointerLock?.();
+let night = false;
+function applyDayNight() {
+  hemi.color.set(night ? 0x33445c : 0xffe0c2);
+  hemi.groundColor.set(night ? 0x1a120c : 0x7d6244);
+  hemi.intensity = night ? 0.42 : 1.75;
+  sun.color.set(night ? 0x9bb4ff : 0xffb060);
+  sun.intensity = night ? 0.28 : 2.65;
+  const fogCol = night ? '#141a28' : '#e39a52';
+  scene.background.set(fogCol);
+  if (scene.fog && !interior.active) scene.fog.color.set(fogCol);
+  sky.material.uniforms.night.value = night ? 1 : 0;
+  const lightBtn = document.getElementById('pauseLight');
+  if (lightBtn) lightBtn.textContent = night ? 'Licht · Nacht' : 'Licht · Tag';
+}
+document.getElementById('pauseBtn').addEventListener('click', () => ui.setPaused(true));
+document.getElementById('resumeBtn').addEventListener('click', () => ui.setPaused(false));
+document.getElementById('pauseMap').addEventListener('click', () => {
+  ui.setPaused(false);
+  ui.setMapOpen(true);
+});
+document.getElementById('pauseLight').addEventListener('click', () => {
+  night = !night;
+  applyDayNight();
+});
+document.getElementById('pauseFull').addEventListener('click', () => {
+  if (!document.fullscreenElement) document.documentElement.requestFullscreen?.();
+  else document.exitFullscreen?.();
+});
+document.getElementById('pauseHelp').addEventListener('click', () => {
+  const box = document.getElementById('helpBox');
+  box.hidden = !box.hidden;
 });
 if (params.has('autostart') || shot) begin();
 if (shot === 'overview') document.body.classList.add('is-overview');
@@ -248,9 +279,8 @@ function frame() {
   }
 
   const gait = applyLocomotion(dt, circles);
-  rig.update(dt, gait.speed, gait.sprint);
-
-  player.position.y = interior.active ? 0 : groundY(player.position.x);
+  const airborne = stepVertical(dt, edges.jump);
+  rig.update(dt, gait.speed, gait.sprint, airborne);
   blob.position.set(player.position.x, player.position.y + 0.04, player.position.z);
 
   const e = player.position.x;
@@ -271,7 +301,7 @@ function frame() {
   if (interior.active) {
     if (interior.nearExit(player.position.x, player.position.z)) prompt = 'E  –  Zelt verlassen';
     else if (interior.nearTable(player.position.x, player.position.z)) prompt = 'E  –  Freien Platz am Stammtisch ergattern';
-    if (edges.interact && !ui.mapOpen && interior.nearExit(player.position.x, player.position.z)) {
+    if (edges.interact && !ui.mapOpen && !ui.paused && interior.nearExit(player.position.x, player.position.z)) {
       const back = interior.leave();
       if (back) {
         player.position.set(back.x, groundY(back.x), back.z);
@@ -280,12 +310,12 @@ function frame() {
       }
       if (scene.fog) scene.fog.density = 0.0044;
       camera.position.copy(chaseOffset().position);
-    } else if (edges.interact && !ui.mapOpen && interior.nearTable(player.position.x, player.position.z)) {
+    } else if (edges.interact && !ui.mapOpen && !ui.paused && interior.nearTable(player.position.x, player.position.z)) {
       ui.toast('Der Stammtisch ist voll.');
     }
   } else if (near) {
     prompt = 'E  –  Zelt betreten';
-    if (edges.interact && !ui.mapOpen) {
+    if (edges.interact && !ui.mapOpen && !ui.paused) {
       if (near.id === 'hacker') {
         const pose = interior.enter({ x: player.position.x, z: player.position.z, yaw: input.state.yaw });
         player.position.set(pose.x, 0, pose.z);
@@ -296,8 +326,15 @@ function frame() {
       } else ui.toast(`${near.name}: der Saal ist noch zu.`);
     }
   }
-  ui.setPrompt(started && prompt && !ui.mapOpen ? prompt : null);
-  if (edges.mapToggle && started) ui.setMapOpen(!ui.mapOpen);
+  const nearNpc = !prompt && circles.some((c) => Math.hypot(player.position.x - c.x, player.position.z - c.z) < 1.6);
+  if (nearNpc) prompt = 'E  –  Hallo sagen';
+  if (edges.interact && nearNpc && !ui.mapOpen && !ui.paused) ui.toast('Servus!');
+  ui.setPrompt(started && prompt && !ui.mapOpen && !ui.paused ? prompt : null);
+  if (edges.pauseToggle && started) {
+    if (ui.mapOpen) ui.setMapOpen(false);
+    else ui.setPaused(!ui.paused);
+  }
+  if (edges.mapToggle && started && !ui.paused) ui.setMapOpen(!ui.mapOpen);
   ui.draw(e, n, input.state.yaw);
 
   const px = player.position.x;
@@ -373,6 +410,10 @@ function frame() {
       api.touchStarted = true;
       runTouchTest();
     }
+    if (params.get('test') === 'hud' && !api.hudStarted) {
+      api.hudStarted = true;
+      runHudTest();
+    }
   }
 }
 
@@ -391,9 +432,31 @@ const api = {
 };
 window.__WIESN__ = api;
 
+let vy = 0;
+function stepVertical(dt, jump) {
+  const floor = interior.active ? 0 : groundY(player.position.x);
+  const grounded = player.position.y <= floor + 0.06 && vy <= 0.02;
+  if (jump && grounded && started && !ui.mapOpen && !ui.paused && shot !== 'overview') vy = 7.6;
+  if (ui.paused || !started) {
+    player.position.y = floor;
+    vy = 0;
+    return false;
+  }
+  vy -= 24 * dt;
+  let y = player.position.y + vy * dt;
+  let air = true;
+  if (y <= floor) {
+    y = floor;
+    vy = 0;
+    air = false;
+  }
+  player.position.y = y;
+  return air;
+}
+
 function applyLocomotion(dt, circles) {
   const idle = { speed: 0, sprint: false };
-  if (!started || ui.mapOpen || shot === 'overview') return idle;
+  if (!started || ui.mapOpen || ui.paused || shot === 'overview') return idle;
   let f = input.state.forward;
   let s = input.state.strafe;
   const mag = Math.hypot(f, s);
@@ -495,6 +558,64 @@ async function runTouchTest() {
   node.hidden = false;
   node.textContent = JSON.stringify(report);
   api.touchTest = report;
+}
+
+async function runHudTest() {
+  document.body.classList.add('playing');
+  const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  const touch = document.getElementById('touch');
+  const gone = ['#touchMap', '#touchLights', '#touchFull', '#qualityBtn', '#lookBtn'].every((sel) => !document.querySelector(sel));
+  const playLabels = touch.textContent.replace(/\s+/g, ' ');
+  const noOld = !/Plan|Rennen|Licht|Vollbild/.test(playLabels);
+  player.position.set(8, groundY(8), -180);
+  const y0 = player.position.y;
+  stepVertical(1 / 60, true);
+  for (let i = 0; i < 10; i++) stepVertical(1 / 60, false);
+  const peaked = player.position.y > y0 + 0.35;
+  for (let i = 0; i < 90; i++) stepVertical(1 / 60, false);
+  const landed = Math.abs(player.position.y - groundY(8)) < 0.08;
+  document.body.classList.add('touch-ui');
+  const stick = document.getElementById('stick');
+  const dirs = {};
+  async function drag(name, sx, sy) {
+    input.state.yaw = 0;
+    player.position.set(8, groundY(8), -180);
+    const rect = stick.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    const reach = rect.width / 2 - 12;
+    firePointer(stick, 'pointerdown', cx, cy, 31);
+    firePointer(stick, 'pointermove', cx + sx * reach, cy + sy * reach, 31);
+    input.sample();
+    const a = { x: player.position.x, z: player.position.z };
+    for (let i = 0; i < 30; i++) applyLocomotion(1 / 60, []);
+    const b = { x: player.position.x, z: player.position.z };
+    firePointer(window, 'pointerup', cx, cy, 31);
+    dirs[name] = { x: +(b.x - a.x).toFixed(3), z: +(b.z - a.z).toFixed(3) };
+    await wait(20);
+  }
+  await drag('up', 0, -1);
+  await drag('down', 0, 1);
+  await drag('right', 1, 0);
+  await drag('left', -1, 0);
+  document.getElementById('pauseBtn').click();
+  const menu = document.getElementById('pauseMenu');
+  const menuText = menu.innerText;
+  const menuOk = !menu.hidden && ['Fortsetzen', 'Karte', 'Licht', 'Vollbild', 'Steuerung'].every((word) => menuText.includes(word));
+  document.getElementById('resumeBtn').click();
+  const closed = menu.hidden;
+  ui.setPrompt(null);
+  const hiddenWhenFar = document.getElementById('touchUse').hidden;
+  ui.setPrompt('E  –  Zelt betreten');
+  const shownNear = !document.getElementById('touchUse').hidden;
+  ui.setPrompt(null);
+  const pass = gone && noOld && peaked && landed && menuOk && closed && hiddenWhenFar && shownNear
+    && dirs.up.z > 0.1 && dirs.down.z < -0.1 && dirs.right.x < -0.1 && dirs.left.x > 0.1;
+  const report = { pass, gone, noOld, peaked, landed, menuOk, closed, hiddenWhenFar, shownNear, dirs, y0 };
+  const node = document.getElementById('testOut');
+  node.hidden = false;
+  node.textContent = JSON.stringify(report);
+  api.hudTest = report;
 }
 
 function selfTest() {

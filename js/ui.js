@@ -16,6 +16,7 @@ export function createUI() {
   const panel = document.getElementById('mapPanel');
   const mapBtn = document.getElementById('mapBtn');
   let open = false;
+  let paused = false;
   let toastTimer = 0;
 
   mini.width = 220;
@@ -251,6 +252,13 @@ export function createUI() {
       toastTimer = setTimeout(() => { toastEl.hidden = true; }, 2200);
     },
     get mapOpen() { return open; },
+    get paused() { return paused; },
+    setPaused(value) {
+      paused = !!value;
+      document.body.classList.toggle('paused', paused);
+      const menu = document.getElementById('pauseMenu');
+      if (menu) menu.hidden = !paused;
+    },
     setMapOpen,
     draw(pe, pn, yaw) {
       drawMini(pe, pn, yaw);

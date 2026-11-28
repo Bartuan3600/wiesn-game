@@ -73,15 +73,7 @@ button { cursor: pointer; }
 .location small { display: block; letter-spacing: 0.14em; font-size: 10px; color: #e7c27a; }
 .location b { font-family: Georgia, serif; font-size: 22px; font-weight: 600; }
 
-.hud-actions {
-  position: fixed;
-  top: 14px;
-  left: 14px;
-  z-index: 3;
-  display: flex;
-  gap: 8px;
-}
-.hud-actions button { background: var(--panel); color: var(--ink); backdrop-filter: blur(8px); }
+.hud-actions { display: none; }
 kbd {
   display: inline-block;
   margin-left: 6px;
@@ -94,18 +86,29 @@ kbd {
 
 #minimapWrap {
   position: fixed;
-  left: 16px;
-  bottom: 16px;
-  z-index: 3;
-  width: 168px;
+  top: calc(12px + env(safe-area-inset-top));
+  left: calc(12px + env(safe-area-inset-left));
+  z-index: 4;
+  width: 128px;
   pointer-events: none;
 }
+#mapBtn {
+  pointer-events: auto;
+  width: 118px;
+  height: 118px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  display: block;
+}
 #minimap {
-  width: 168px;
-  height: 168px;
+  width: 118px;
+  height: 118px;
   border-radius: 50%;
   background: #1a140f;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35), inset 0 0 0 3px #f4efe4;
+  box-shadow: 0 0 0 4px #111, 0 0 0 6px #d7d2c4;
+  display: block;
 }
 #areaName {
   margin-top: 6px;
@@ -176,17 +179,14 @@ kbd {
 #touch { display: none; }
 body.touch-ui #touch { display: block; }
 body.touch-ui #hint,
-body.touch-ui .hud-actions { display: none; }
-body.touch-ui #minimapWrap { left: 16px; bottom: 158px; width: 112px; }
-body.touch-ui #minimap { width: 112px; height: 112px; }
+body.touch-ui .hud-actions,
+body.touch-ui #prompt { display: none; }
 body.touch-ui #areaName { font-size: 18px; }
-body.touch-ui #prompt,
-body.touch-ui #toast { bottom: 168px; max-width: calc(100% - 280px); }
-body.touch-ui #saHud { transform: scale(0.86); transform-origin: top right; }
+body.touch-ui #toast { top: calc(78px + env(safe-area-inset-top)); }
 #stick {
   position: fixed;
-  left: 16px;
-  bottom: 16px;
+  left: calc(16px + env(safe-area-inset-left));
+  bottom: calc(16px + env(safe-area-inset-bottom));
   width: 128px;
   height: 128px;
   border-radius: 50%;
@@ -207,36 +207,54 @@ body.touch-ui #saHud { transform: scale(0.86); transform-origin: top right; }
 }
 #touchButtons {
   position: fixed;
-  right: 12px;
-  bottom: 12px;
+  right: calc(14px + env(safe-area-inset-right));
+  bottom: calc(16px + env(safe-area-inset-bottom));
   z-index: 5;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  align-items: flex-end;
+  gap: 10px;
   touch-action: none;
 }
-#touchButtons button {
+.touch-row { display: flex; gap: 8px; }
+#jumpBtn {
+  width: 96px;
+  height: 96px;
+  border-radius: 50%;
+  border: 3px solid #111;
+  background: rgba(246, 236, 212, 0.82);
+  color: #1a120c;
+  font-family: Bangers, Impact, "Arial Black", sans-serif;
+  font-size: 26px;
+  letter-spacing: 0.5px;
+  box-shadow: 0 0 0 2px rgba(246, 236, 212, 0.35);
+}
+#touchButtons .touch-row button {
   min-width: 64px;
-  min-height: 56px;
-  padding: 12px 14px;
+  min-height: 48px;
+  padding: 8px 12px;
   border-radius: 14px;
-  border: 1px solid rgba(246, 236, 212, 0.45);
+  border: 2px solid #111;
   background: rgba(16, 12, 10, 0.72);
   color: #f6ecd4;
-  font-weight: 750;
-  font-size: 16px;
+  font-family: Bangers, Impact, "Arial Black", sans-serif;
+  font-size: 22px;
+  letter-spacing: 0.5px;
 }
-#touchButtons button.on,
 #sprintBtn[aria-pressed="true"] { background: #f3e6cc; color: #2a2118; }
 #touchUse { background: #f3e6cc; color: #2a2118; }
 @media (orientation: landscape) and (max-height: 520px) {
-  body.touch-ui #saHud { transform: scale(0.7); transform-origin: top right; }
-  body.touch-ui #minimapWrap { bottom: 118px; width: 88px; }
-  body.touch-ui #minimap { width: 88px; height: 88px; }
-  #stick { width: 104px; height: 104px; }
-  #knob { width: 46px; height: 46px; }
-  #touchButtons button { min-height: 48px; min-width: 56px; padding: 8px 10px; }
-  body.touch-ui #prompt { bottom: 16px; }
+  body.touch-ui #saHud { transform: scale(0.78); transform-origin: top right; }
+  #mapBtn, #minimap { width: 84px; height: 84px; }
+  #minimapWrap { width: 92px; }
+  #areaName { font-size: 16px; }
+  #stick { width: 96px; height: 96px; }
+  #knob { width: 42px; height: 42px; }
+  #jumpBtn { width: 72px; height: 72px; font-size: 20px; }
+  #touchButtons .touch-row button { min-height: 40px; min-width: 52px; font-size: 18px; }
+}
+@media (orientation: portrait) {
+  #saHud { transform: scale(0.9); transform-origin: top right; }
 }
 
 body.map-open #touch,
@@ -261,14 +279,41 @@ body.playing #hint { display: none; }
 
 #saHud {
   position: fixed;
-  top: 10px;
-  right: 12px;
+  top: calc(10px + env(safe-area-inset-top));
+  right: calc(12px + env(safe-area-inset-right));
   z-index: 4;
   display: flex;
   gap: 8px;
   align-items: flex-start;
   pointer-events: none;
   font-family: Bangers, Impact, "Arial Black", sans-serif;
+}
+#pauseBtn {
+  pointer-events: auto;
+  width: 42px;
+  height: 42px;
+  border-radius: 10px;
+  border: 2px solid #111;
+  background: rgba(12, 12, 12, 0.72);
+  color: #f4f4f4;
+  font-family: Impact, "Arial Black", sans-serif;
+  font-size: 16px;
+  letter-spacing: -1px;
+}
+.alk { display: flex; align-items: center; justify-content: flex-end; gap: 6px; margin-top: 4px; }
+.alk b {
+  font-family: "Segoe UI", system-ui, sans-serif;
+  font-size: 10px;
+  font-weight: 800;
+  color: #f2f2f2;
+  text-shadow: 1px 1px 0 #000;
+}
+.alk i {
+  display: block;
+  height: 8px;
+  width: 92px;
+  background: linear-gradient(90deg, #e2b23a 72%, #2a2418 72%);
+  box-shadow: 0 0 0 2px #111;
 }
 .fist {
   width: 58px;
@@ -347,4 +392,55 @@ body.playing #hint { display: none; }
   bottom: 28px;
 }
 body.is-overview #saHud,
-body.map-open #saHud { display: none !important; }
+body.map-open #saHud,
+body.paused #touch { display: none !important; }
+#pauseMenu {
+  position: fixed;
+  inset: 0;
+  z-index: 8;
+  display: grid;
+  place-items: center;
+  background: rgba(8, 6, 4, 0.62);
+  padding: calc(16px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) calc(16px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left));
+}
+#pauseMenu[hidden] { display: none; }
+.pause-card {
+  width: min(380px, 100%);
+  background: rgba(12, 10, 8, 0.9);
+  border: 3px solid #111;
+  box-shadow: 0 0 0 2px #d7c39a;
+  padding: 16px 16px 18px;
+}
+.pause-card h2 {
+  margin: 0 0 8px;
+  text-align: center;
+  font-family: Bangers, Impact, "Arial Black", sans-serif;
+  font-size: 42px;
+  font-weight: 400;
+  color: #fff;
+  letter-spacing: 1px;
+  -webkit-text-stroke: 5px #111;
+  paint-order: stroke fill;
+}
+.pause-card button {
+  display: block;
+  width: 100%;
+  margin-top: 8px;
+  min-height: 48px;
+  border-radius: 8px;
+  border: 2px solid #111;
+  background: rgba(246, 236, 212, 0.14);
+  color: #fff;
+  font-family: Bangers, Impact, "Arial Black", sans-serif;
+  font-size: 28px;
+  letter-spacing: 0.6px;
+}
+#helpBox {
+  margin-top: 12px;
+  color: #f6ecd4;
+  font-family: "Segoe UI", system-ui, sans-serif;
+  font-size: 14px;
+  line-height: 1.4;
+}
+#helpBox p { margin: 0 0 8px; }
+#helpBox[hidden] { display: none; }

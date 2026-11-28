@@ -22,7 +22,7 @@ Dann [http://127.0.0.1:8731](http://127.0.0.1:8731) öffnen. Alternativ `npx ser
 - **M**: Lageplan
 - **Q**: Bildqualität (Lichter und Kränze)
 - **B**: leichte Bewegungsunschärfe an und aus
-- Am Handy: linker Stick (hoch = vorwärts zur Kamera, rechts = rechts, voll durchgedrückt = Rennen), rechte Hälfte schwenkt, zwei Finger zoomen. Unten rechts: E am Eingang, Plan, Rennen, Licht, Vollbild. Tastatur und Maus blenden die Touch-Fläche aus.
+- Am Handy: der Stick erscheint unter dem linken Daumen (kurz = gehen, ganz durchgedrückt = rennen). Unten rechts: Sprung, Sprint, und E nur an einem Eingang. Die rechte Hälfte schwenkt, zwei Finger zoomen. Die runde Karte sitzt oben links, Pause oben rechts. Tastatur und Maus blenden die Touch-Fläche aus. PC: WASD, Umschalt, Leertaste, E, M, Esc.
 
 Die Figur startet am Haupteingang im Norden und blickt die Wirtsbudenstraße nach Süden hinunter.
 

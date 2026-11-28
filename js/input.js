@@ -28,6 +28,8 @@ export function createInput(dom) {
     zoom: 1,
     interact: false,
     mapToggle: false,
+    pauseToggle: false,
+    jump: false,
     lookLock: false,
     stickMag: 0,
   };
@@ -43,7 +45,9 @@ export function createInput(dom) {
   function showTouch(on) {
     document.body.classList.toggle('touch-ui', on);
   }
-  if (matchMedia('(pointer: coarse)').matches || matchMedia('(hover: none)').matches || new URLSearchParams(location.search).get('ui') === 'touch') {
+  const touchMode = new URLSearchParams(location.search).get('ui');
+  if (touchMode === 'pc') showTouch(false);
+  else if (touchMode === 'touch' || matchMedia('(pointer: coarse)').matches || matchMedia('(hover: none)').matches) {
     showTouch(true);
   }
 
@@ -61,7 +65,9 @@ export function createInput(dom) {
     }
     setKey(e.code, true);
     if (!e.repeat && (e.code === 'KeyE' || e.code === 'Enter')) state.interact = true;
-    if (!e.repeat && (e.code === 'KeyM' || e.code === 'Escape')) state.mapToggle = true;
+    if (!e.repeat && e.code === 'KeyM') state.mapToggle = true;
+    if (!e.repeat && e.code === 'Escape') state.pauseToggle = true;
+    if (!e.repeat && e.code === 'Space') state.jump = true;
   }
   function keyup(e) { setKey(e.code, false); }
 
@@ -115,7 +121,7 @@ export function createInput(dom) {
   }
 
   function blockedTarget(e) {
-    return e.target.closest('button, a, #mapPanel, #touchButtons, #saHud');
+    return e.target.closest('button, a, #mapPanel, #touchButtons, #saHud, #pauseMenu, #minimapWrap');
   }
 
   function pointerDown(e) {
@@ -209,12 +215,10 @@ export function createInput(dom) {
     e.stopPropagation();
     state.interact = true;
   });
-  document.getElementById('touchFull')?.addEventListener('pointerup', (e) => {
+  document.getElementById('jumpBtn')?.addEventListener('pointerdown', (e) => {
     e.preventDefault();
     e.stopPropagation();
-    const root = document.documentElement;
-    if (!document.fullscreenElement) root.requestFullscreen?.();
-    else document.exitFullscreen?.();
+    state.jump = true;
   });
 
   if (stickEl) {
@@ -234,9 +238,13 @@ export function createInput(dom) {
     state.sprint = keys.has('ShiftLeft') || keys.has('ShiftRight') || !!state.sprintHeld;
     const interact = state.interact;
     const mapToggle = state.mapToggle;
+    const pauseToggle = state.pauseToggle;
+    const jump = state.jump;
     state.interact = false;
     state.mapToggle = false;
-    return { interact, mapToggle };
+    state.pauseToggle = false;
+    state.jump = false;
+    return { interact, mapToggle, pauseToggle, jump };
   }
 
   return { state, sample, showTouch };
