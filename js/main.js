@@ -78,11 +78,13 @@ scene.add(blob);
 
 const input = createInput(renderer.domElement);
 const npcQuery = Number(params.get('npcs'));
-const crowd = createCrowd(scene, {
-  count: Number.isFinite(npcQuery) && npcQuery > 0 ? Math.min(120, npcQuery) : (mobile ? 44 : 68),
-});
 const ui = createUI();
 const interior = createInterior(scene);
+const crowd = createCrowd(scene, {
+  count: Number.isFinite(npcQuery) && npcQuery > 0 ? Math.min(140, npcQuery) : (mobile ? 96 : 128),
+  interior: interior.group,
+  mobile,
+});
 let rich = !mobile && shot !== 'overview';
 const post = rich ? createPost(renderer) : null;
 
@@ -134,6 +136,9 @@ const POSES = {
   wheel: { e: 70, n: -180, yaw: -0.38, pitch: 0.32, zoom: 1.05 },
   entrance: { e: -6.2, n: 156, yaw: -Math.PI / 2, pitch: 0.32, zoom: 1 },
   hacker: { e: -2.5, n: 156, yaw: -Math.PI / 2, pitch: 0.18, zoom: 0.78 },
+  hackerfront: { e: 8, n: 168, yaw: -Math.PI / 2, pitch: 0.14, zoom: 1.35 },
+  hacker34: { e: 14, n: 102, yaw: -2.55, pitch: 0.18, zoom: 1.15 },
+  hackergarden: { e: -32, n: 120, yaw: Math.PI / 2, pitch: 0.32, zoom: 0.9 },
   hof: { e: 1, n: 252, yaw: -Math.PI / 2, pitch: 0.16, zoom: 0.72 },
   loewen: { e: 12, n: -70, yaw: Math.PI / 2, pitch: 0.16, zoom: 0.72 },
 };
@@ -273,7 +278,7 @@ function frame() {
   const dt = Math.min(clock.getDelta(), 0.05);
   const time = clock.elapsedTime;
   world.update(time, camera.position);
-  const circles = crowd.update(dt, camera.position, player.position);
+  const circles = crowd.update(dt, camera.position, player.position, interior.active);
   const edges = input.sample();
   if (shot === 'walk' || shot === 'run') {
     input.state.forward = 1;
@@ -420,6 +425,32 @@ function frame() {
   }
   if (params.get('test') === '1' && params.has('hold') && !api.test && api.frames > 40) {
     api.test = selfTest();
+  }
+  if (params.get('test') === 'fps' && !api.fpsDone && crowd.guests && api.frames > 30) {
+    api.fpsSamples = api.fpsSamples || [];
+    api.fpsSamples.push(dt);
+    if (api.fpsSamples.length >= 24) {
+      api.fpsDone = true;
+      const avg = api.fpsSamples.reduce((sum, value) => sum + value, 0) / api.fpsSamples.length;
+      const report = {
+        pass: crowd.guests.interior >= 200 && !document.getElementById('toast').textContent,
+        fps: Math.round(1 / Math.max(avg, 0.001)),
+        avgMs: Math.round(avg * 1000),
+        interior: crowd.guests.interior,
+        garden: crowd.guests.garden,
+        waiters: crowd.guests.waiters,
+        heights: crowd.guests.heights,
+        standBox: crowd.guests.standBox,
+        verts: crowd.guests.verts,
+        streetVisible: crowd.visible,
+        animated: crowd.animated,
+        interiorOn: interior.active,
+      };
+      const node = document.getElementById('testOut');
+      node.hidden = false;
+      node.textContent = JSON.stringify(report);
+      api.fpsTest = report;
+    }
   }
 }
 

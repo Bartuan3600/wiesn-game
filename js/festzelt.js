@@ -380,6 +380,10 @@ function faceOf(t, out) {
   return { x: 0, z: t.ns / 2 + out, rot: 0 };
 }
 
+export function gardenTables(t) {
+  return gardenRect(t).tables;
+}
+
 function gardenRect(t) {
   const depth = 8;
   const span = Math.min(t.door === 'east' || t.door === 'west' ? t.ns : t.ew, 36);

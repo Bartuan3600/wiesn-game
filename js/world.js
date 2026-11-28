@@ -2,6 +2,7 @@ import * as THREE from './three.module.js';
 import { meadow, groundY, tents, rides, streets, places, bavaria, ruhmeshalle } from './layout.js';
 import { grassTexture, signTexture, lozengeTexture, woodTexture, asphaltTexture } from './textures.js';
 import { isSignature, buildSignature, buildKaefer } from './festzelt.js';
+import { buildHacker } from './hacker.js';
 import { dressWorld } from './dress.js';
 import { boxFrom } from './collide.js';
 
@@ -86,6 +87,11 @@ export function createWorld(scene, { shadows }) {
     doors.push(doorOf(t));
     if (t.id === 'kaefer') {
       detailGroups.push(buildKaefer(t, { scene, y0, boxes }));
+      return;
+    }
+    if (t.id === 'hacker') {
+      boxes.push(boxFrom(t.e, t.n, t.ew, t.ns));
+      detailGroups.push(buildHacker(t, { scene, y0, boxes, flags }));
       return;
     }
     boxes.push(boxFrom(t.e, t.n, t.ew, t.ns));

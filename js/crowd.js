@@ -3,6 +3,7 @@ import { GLTFLoader } from './loaders/jsm/loaders/GLTFLoader.js';
 import { clone as cloneSkeleton } from './loaders/jsm/utils/SkeletonUtils.js';
 import { groundY } from './layout.js';
 import { tents } from './layout.js';
+import { spawnGuests } from './guests.js';
 
 const MALE_TINTS = ['#f7f1e8', '#e7d5c4', '#d5deef', '#e3f0d8', '#f3ddd8', '#e6e2da', '#d9d3cc', '#f0e4c4', '#e8d8d0', '#dfe8e4'];
 const FEMALE_TINTS = ['#f8e4ea', '#f3d5c8', '#e4d4ee', '#dce6f6', '#e7f0d8', '#f6ece4', '#ead8d0', '#f4e0c8', '#e8dce8', '#f7eee8'];
@@ -51,7 +52,7 @@ function blockedByTent(e, n) {
  * Instances are SkeletonUtils clones with their own mixer.
  * Beyond 60 m they hide and freeze. Mid range updates the mixer less often.
  */
-export function createCrowd(scene, { count = 64 } = {}) {
+export function createCrowd(scene, { count = 64, interior = null, mobile = false } = {}) {
   const people = [];
   const api = {
     ready: false,
@@ -82,6 +83,23 @@ export function createCrowd(scene, { count = 64 } = {}) {
       }
     }
     if (!prototypes.length) return;
+    if (interior) {
+      try {
+        api.guests = spawnGuests(scene, prototypes, interior, { mobile });
+        api.guestStats = {
+          interior: api.guests.interior,
+          garden: api.guests.garden,
+          waiters: api.guests.waiters,
+        };
+      } catch (error) {
+        console.error(error);
+        const node = document.getElementById('testOut');
+        if (node) {
+          node.hidden = false;
+          node.textContent = JSON.stringify({ pass: false, error: String(error && error.stack || error) });
+        }
+      }
+    }
     spawn(prototypes);
     api.ready = true;
     api.count = people.length;
@@ -110,10 +128,10 @@ export function createCrowd(scene, { count = 64 } = {}) {
         if (!blockedByTent(spot.e, spot.n)) idleSpots.push({ ...spot, mode: 'idle' });
       }
     }
-    const standCount = Math.min(idleSpots.length, Math.max(4, Math.round(count * 0.28)));
+    const standCount = Math.min(idleSpots.length, Math.max(8, Math.round(count * 0.18)));
     const walkCount = Math.max(0, count - standCount);
     for (let i = 0; i < walkCount; i++) {
-      const lane = i < walkCount * 0.75 ? LANES[i % 2] : LANES[2 + (i % 2)];
+      const lane = i < walkCount * 0.88 ? LANES[i % 2] : LANES[2 + (i % 2)];
       const span = lane.n1 - lane.n0;
       const n = lane.n0 + ((i * 19) % Math.max(1, Math.floor(span)));
       walkSpots.push({
@@ -190,34 +208,40 @@ export function createCrowd(scene, { count = 64 } = {}) {
     };
   }
 
-  function update(dt, camera, player) {
+  function update(dt, camera, player, interiorActive = false) {
     const circles = [];
     let visible = 0;
-    const frame = api.frame = (api.frame || 0) + 1;
+    let animated = 0;
+    const near = [];
     for (const person of people) {
       const px = camera ? camera.x : person.e;
       const pz = camera ? camera.z : -person.n;
       const dist = Math.hypot(person.e - px, -person.n - pz);
-      const show = dist < 60;
+      const show = !interiorActive && dist < 42;
       person.root.visible = show;
       if (!show) continue;
+      person._dist = dist;
+      near.push(person);
+    }
+    near.sort((a, b) => a._dist - b._dist);
+    const mixerCap = 12;
+    for (let i = 0; i < near.length; i++) {
+      const person = near[i];
       visible += 1;
       if (person.mode === 'walk') stepWalker(person, dt, player);
       person.root.position.set(person.e, groundY(person.e), -person.n);
       person.root.rotation.y = person.yaw;
-      const near = dist < 32;
-      if (near || frame % 3 === person.tick) {
-        person.debt += dt;
-        person.mixer.update(near ? dt : person.debt);
-        person.debt = near ? 0 : 0;
-      } else {
-        person.debt += dt;
+      if (i < mixerCap) {
+        person.mixer.update(dt);
+        animated += 1;
       }
       if (player && Math.hypot(person.e - player.x, -person.n - player.z) < 8) {
         circles.push({ x: person.e, z: -person.n, r: 0.42 });
       }
     }
+    if (api.guests) api.guests.update(dt, interiorActive);
     api.visible = visible;
+    api.animated = animated + (interiorActive && api.guests ? api.guests.animated : 0);
     return circles;
   }
 

@@ -1,6 +1,5 @@
 import * as THREE from './three.module.js';
 import { skyClothTexture, woodTexture, signTexture } from './textures.js';
-import { createFigure } from './figures.js';
 
 const ORIGIN_Z = 3200;
 const WIDTH = 44.5;
@@ -138,29 +137,6 @@ export function createInterior(scene) {
     schenke.position.set(16, 2.1, -28.8);
     group.add(schenke);
 
-    const seats = [
-      [-10, -26, 0.4], [15, -22, -0.6], [-15, -6, 1], [10, 2, 2.4],
-      [-10, 14, 0.2], [15, 18, 3], [-15, 26, -1], [10, -14, 1.5],
-    ];
-    seats.forEach(([x, z, yaw], i) => {
-      const guest = createFigure({
-        shirt: i % 2 ? '#f4efe4' : '#2c4f86',
-        pants: i % 3 ? '#5c2a38' : '#243656',
-      });
-      guest.position.set(x, 0, z);
-      guest.rotation.y = yaw;
-      group.add(guest);
-    });
-    for (let i = 0; i < 4; i++) {
-      const mus = createFigure({ shirt: i % 2 ? '#1a1a1a' : '#f6ecd4', pants: '#2a241c' });
-      mus.position.set(-2.2 + i * 1.5, 0.7, 4.2);
-      mus.rotation.y = Math.PI;
-      group.add(mus);
-    }
-    const barman = createFigure({ shirt: '#f4efe4', pants: '#2a241c' });
-    barman.position.set(16, 0, -26);
-    barman.rotation.y = Math.PI;
-    group.add(barman);
   }
 
   function insideHall(x, z) {
