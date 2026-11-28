@@ -77,7 +77,10 @@ blob.rotation.x = -Math.PI / 2;
 scene.add(blob);
 
 const input = createInput(renderer.domElement);
-const crowd = createCrowd(scene, { count: mobile ? 36 : 78 });
+const npcQuery = Number(params.get('npcs'));
+const crowd = createCrowd(scene, {
+  count: Number.isFinite(npcQuery) && npcQuery > 0 ? Math.min(120, npcQuery) : (mobile ? 44 : 68),
+});
 const ui = createUI();
 const interior = createInterior(scene);
 let rich = !mobile && shot !== 'overview';
@@ -236,8 +239,7 @@ function frame() {
   const dt = Math.min(clock.getDelta(), 0.05);
   const time = clock.elapsedTime;
   world.update(time);
-  const circles = interior.active ? [] : crowd.update(dt);
-  if (interior.active) crowd.update(dt);
+  const circles = crowd.update(dt, camera.position, player.position);
   const edges = input.sample();
   if (shot === 'walk' || shot === 'run') {
     input.state.forward = 1;
@@ -337,6 +339,33 @@ function frame() {
   }
 
   api.frames++;
+  if (params.get('test') === 'crowd' && !api.crowdDone) {
+    const node = document.getElementById('testOut');
+    node.hidden = false;
+    if (!crowd.ready) {
+      node.textContent = JSON.stringify({ pass: false, ready: false, frames: api.frames });
+    }
+  }
+  if (params.get('test') === 'crowd' && crowd.ready && !api.crowdDone) {
+    api.crowdSamples = api.crowdSamples || [];
+    api.crowdSamples.push(dt);
+    if (api.crowdSamples.length >= 30) {
+      api.crowdDone = true;
+      const avg = api.crowdSamples.reduce((sum, value) => sum + value, 0) / api.crowdSamples.length;
+      const report = {
+        pass: crowd.count > 0 && !document.getElementById('toast').textContent,
+        count: crowd.count,
+        visible: crowd.visible,
+        debug: crowd.debug,
+        fps: Math.round(1 / Math.max(avg, 0.001)),
+        avgMs: Math.round(avg * 1000),
+      };
+      const node = document.getElementById('testOut');
+      node.hidden = false;
+      node.textContent = JSON.stringify(report);
+      api.crowdTest = report;
+    }
+  }
   if (!api.ready) {
     api.ready = true;
     if (params.get('test') === '1') api.test = selfTest();

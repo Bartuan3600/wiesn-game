@@ -50,6 +50,8 @@ Texturen sind zur Laufzeit auf Canvas gezeichnet (niedrige Auflösung, kachelbar
 
 Standard ist `models/player.glb` (Meshy, Mixamo-Skelett, Clips Running, Walking, Idle). Eine andere Datei geht mit `?player=models/andere.glb`.
 
+Die Menge läuft aus `models/npc/`. Neue Dateien in `models/npc/manifest.json` eintragen (`gender`: `m` oder `f`), mehr ist nicht nötig. `?npcs=40` begrenzt die Anzahl. Frauen werden etwas kleiner gespawnt. Ab etwa 60 m werden die Figuren ausgeblendet und ihre Animation gestoppt.
+
 Der Lader sucht Animationen am Namen, Großschreibung egal: etwas mit „idle“ oder „stand“, „walk“, „run“ oder „sprint“. Die Figur wird auf etwa 1,80 m skaliert, die Füße auf den Boden gesetzt, und dreht sich in Laufrichtung. Idle, Walk und Run überblenden mit der Geschwindigkeit. Fehlt eine Datei oder eine Clip, bleibt die einfache Blockfigur.
 
 Die Meshy-Datei schaut in +Z, das ist vorne. Läuft eine andere Figur rückwärts, `?facing=3.1416` anhängen. Der alte Test-Soldat (`models/Soldier.glb`) braucht diese Drehung.
