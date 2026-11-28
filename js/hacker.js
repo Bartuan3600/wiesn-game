@@ -478,7 +478,7 @@ function addTable(group, e, n, y0, topMat, legMat) {
 }
 
 function pushSeats(seats, e, n, rot) {
-  for (const side of [-0.7, 0.7]) {
+  for (const side of [-0.46, 0.46]) {
     for (const along of [-0.5, 0.5]) {
       seats.push({
         x: e + along,

@@ -5,8 +5,8 @@ import { groundY } from './layout.js';
 import { tents } from './layout.js';
 import { spawnGuests } from './guests.js';
 
-const MALE_TINTS = ['#f7f1e8', '#e7d5c4', '#d5deef', '#e3f0d8', '#f3ddd8', '#e6e2da', '#d9d3cc', '#f0e4c4', '#e8d8d0', '#dfe8e4'];
-const FEMALE_TINTS = ['#f8e4ea', '#f3d5c8', '#e4d4ee', '#dce6f6', '#e7f0d8', '#f6ece4', '#ead8d0', '#f4e0c8', '#e8dce8', '#f7eee8'];
+const MALE_TINTS = ['#ffffff', '#f7f1e8', '#f4f7fb', '#f3f6ef', '#f8f3f0', '#f6f3ec', '#f4f2ee', '#f8f4e8'];
+const FEMALE_TINTS = ['#ffffff', '#f8f1f3', '#f6f3f8', '#f3f6fb', '#f4f7f0', '#f8f4ef', '#f7f1ee', '#f8f3e8'];
 const LANES = [
   { e: 3.6, n0: -40, n1: 360 },
   { e: 11.6, n0: -30, n1: 350 },

@@ -4,52 +4,50 @@ import { tents } from './layout.js';
 import { isSignature, gardenTables } from './festzelt.js';
 import { hackerSeats } from './hacker.js';
 
-const MALE = ['#f7f1e8', '#e7d5c4', '#d5deef', '#e3f0d8', '#f3ddd8', '#e6e2da', '#d9d3cc', '#f0e4c4'];
-const FEMALE = ['#f8e4ea', '#f3d5c8', '#e4d4ee', '#dce6f6', '#e7f0d8', '#f6ece4', '#ead8d0', '#f4e0c8'];
-
 function hash(n) {
   let a = (n + 1) * 0x6d2b79f5;
   a = Math.imul(a ^ (a >>> 15), a | 1);
   return ((a ^ (a >>> 13)) >>> 0) / 4294967296;
 }
 
-function decimate(geo, cell) {
-  const pos = geo.attributes.position;
-  const uv = geo.attributes.uv;
-  const index = geo.index?.array;
-  if (!index) return;
-  const remap = new Map();
-  const newPos = [];
-  const newUv = [];
-  const keyOf = (i) => {
-    const x = Math.round(pos.getX(i) / cell);
-    const y = Math.round(pos.getY(i) / cell);
-    const z = Math.round(pos.getZ(i) / cell);
-    return `${x},${y},${z}`;
-  };
-  const slot = new Array(pos.count);
-  for (let i = 0; i < pos.count; i++) {
-    const key = keyOf(i);
-    let id = remap.get(key);
-    if (id === undefined) {
-      id = newPos.length / 3;
-      remap.set(key, id);
-      newPos.push(pos.getX(i), pos.getY(i), pos.getZ(i));
-      if (uv) newUv.push(uv.getX(i), uv.getY(i));
-    }
-    slot[i] = id;
-  }
-  const newIndex = [];
-  for (let i = 0; i < index.length; i += 3) {
-    const a = slot[index[i]];
-    const b = slot[index[i + 1]];
-    const c = slot[index[i + 2]];
-    if (a !== b && b !== c && a !== c) newIndex.push(a, b, c);
-  }
-  geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(newPos), 3));
-  if (uv) geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(newUv), 2));
-  geo.setIndex(newIndex);
-  geo.userData.verts = newPos.length / 3;
+function findBone(root, pattern) {
+  let found = null;
+  root.traverse((bone) => {
+    if (found || !bone.isBone) return;
+    if (pattern.test(bone.name)) found = bone;
+  });
+  return found;
+}
+
+function bendAroundWorldX(bone, angle) {
+  bone.updateWorldMatrix(true, false);
+  const axis = new THREE.Vector3(1, 0, 0);
+  axis.transformDirection(new THREE.Matrix4().copy(bone.matrixWorld).invert());
+  bone.rotateOnAxis(axis.normalize(), angle);
+}
+
+function bendLegs(root) {
+  const thighs = [];
+  const shins = [];
+  root.traverse((bone) => {
+    if (!bone.isBone) return;
+    const name = bone.name.toLowerCase();
+    if (name.includes('upleg') || name.includes('thigh')) thighs.push(bone);
+    else if (name.includes('leg') && !name.includes('up')) shins.push(bone);
+  });
+  root.updateMatrixWorld(true);
+  for (const bone of thighs) bendAroundWorldX(bone, -Math.PI / 2);
+  root.updateMatrixWorld(true);
+  for (const bone of shins) bendAroundWorldX(bone, Math.PI / 2);
+}
+
+function ownMaterial(source) {
+  const mat = source?.clone?.() || new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.78 });
+  mat.skinning = false;
+  mat.normalMap = null;
+  mat.aoMap = null;
+  if (mat.color) mat.color.set('#ffffff');
+  return mat;
 }
 
 function bakeGeometry(mesh) {
@@ -70,56 +68,57 @@ function bakeGeometry(mesh) {
   if (uv) geo.setAttribute('uv', uv.clone());
   if (src.index) geo.setIndex(src.index.clone());
   geo.applyMatrix4(mesh.matrixWorld);
-  decimate(geo, 0.035);
   geo.computeVertexNormals();
-  geo.computeBoundingBox();
-  const minY = geo.boundingBox.min.y;
-  geo.translate(-((geo.boundingBox.min.x + geo.boundingBox.max.x) / 2), -minY, -((geo.boundingBox.min.z + geo.boundingBox.max.z) / 2));
-  geo.computeBoundingBox();
-  geo.userData.height = Math.max(0.2, geo.boundingBox.max.y);
   return geo;
 }
 
-function poseGeometry(root, clip, time) {
-  const mixer = new THREE.AnimationMixer(root);
+function bakePose(proto, sit) {
+  const rig = cloneSkeleton(proto.root);
+  const target = proto.gender === 'f' ? 1.68 : 1.78;
+  rig.scale.setScalar(target / Math.max(0.2, proto.size.height));
+  const mixer = new THREE.AnimationMixer(rig);
+  const clip = proto.clips.idle || proto.clips.walk;
   if (clip) {
     const action = mixer.clipAction(clip);
     action.play();
-    mixer.setTime(time);
+    mixer.setTime(0.2);
   }
-  root.updateMatrixWorld(true);
+  rig.updateMatrixWorld(true);
+  if (sit) bendLegs(rig);
+  rig.updateMatrixWorld(true);
+  const anchor = new THREE.Vector3();
+  const hip = findBone(rig, /hips|pelvis/i);
+  if (hip) hip.getWorldPosition(anchor);
   let geo = null;
-  root.traverse((node) => {
-    if (node.isSkinnedMesh && node.geometry.attributes.skinIndex) geo = bakeGeometry(node);
+  let sourceMat = null;
+  rig.traverse((node) => {
+    if (!node.isSkinnedMesh || !node.geometry?.attributes?.skinIndex) return;
+    geo = bakeGeometry(node);
+    sourceMat = node.material;
   });
   mixer.stopAllAction();
-  return geo;
+  if (!geo) return null;
+  if (sit) geo.translate(-anchor.x, 0.52 - anchor.y, -anchor.z);
+  else {
+    geo.computeBoundingBox();
+    const box = geo.boundingBox;
+    geo.translate(-(box.min.x + box.max.x) / 2, -box.min.y, -(box.min.z + box.max.z) / 2);
+  }
+  geo.computeBoundingBox();
+  geo.userData.height = Math.max(0.2, geo.boundingBox.max.y - geo.boundingBox.min.y);
+  return { geo, material: ownMaterial(sourceMat) };
 }
 
-function materialOf(root) {
-  let material = null;
-  root.traverse((node) => {
-    if (node.isSkinnedMesh && node.material) material = node.material;
-  });
-  const mat = material?.clone?.() || new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.8 });
-  mat.skinning = false;
-  mat.normalMap = null;
-  mat.aoMap = null;
-  if (mat.color) mat.color.set('#ffffff');
-  return mat;
-}
-
-function fill(mesh, spots, height, sitDrop) {
+function fill(mesh, spots) {
   const dummy = new THREE.Object3D();
   spots.forEach((spot, i) => {
-    const s = (spot.scale || 1) * (1.72 / height);
-    dummy.position.set(spot.x, spot.y + (spot.sit ? sitDrop * s : 0), spot.z);
+    dummy.position.set(spot.x, spot.y, spot.z);
     dummy.rotation.set(0, spot.yaw || 0, 0);
-    dummy.scale.setScalar(s);
+    dummy.scale.setScalar(spot.scale || 1);
     dummy.updateMatrix();
     mesh.setMatrixAt(i, dummy.matrix);
-    const palette = spot.female ? FEMALE : MALE;
-    mesh.setColorAt(i, new THREE.Color(palette[i % palette.length]));
+    const wobble = 0.96 + (i % 5) * 0.01;
+    mesh.setColorAt(i, new THREE.Color(wobble, wobble, wobble));
   });
   mesh.instanceMatrix.needsUpdate = true;
   if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
@@ -208,11 +207,11 @@ export function spawnGuests(scene, prototypes, interiorGroup, { mobile = false }
   const api = { interior: 0, garden: 0, waiters: 0, animated: 0, update() {} };
   if (!prototypes.length) return api;
   const posed = prototypes.map((proto) => {
-    const idle = proto.clips.idle || proto.clips.walk;
-    const stand = poseGeometry(proto.root, idle, 0.15);
-    const sit = poseGeometry(proto.root, idle, (idle?.duration || 1) * 0.45);
-    return { proto, stand, sit, material: materialOf(proto.root) };
-  }).filter((entry) => entry.stand && entry.sit);
+    const stand = bakePose(proto, false);
+    const sit = bakePose(proto, true);
+    if (!stand || !sit) return null;
+    return { proto, stand: stand.geo, standMat: stand.material, sit: sit.geo, sitMat: sit.material };
+  }).filter(Boolean);
 
   const cap = mobile ? 280 : 380;
   const inside = interiorSpots(cap);
@@ -229,8 +228,8 @@ export function spawnGuests(scene, prototypes, interiorGroup, { mobile = false }
       const mine = spots.filter((_, i) => i % posed.length === index);
       if (!mine.length) return;
       const geo = entry[key];
-      const mesh = new THREE.InstancedMesh(geo, entry.material, mine.length);
-      fill(mesh, mine, geo.userData.height, key === 'sit' ? -0.42 : 0);
+      const mesh = new THREE.InstancedMesh(geo, key === 'sit' ? entry.sitMat : entry.standMat, mine.length);
+      fill(mesh, mine);
       root.add(mesh);
     });
   }
@@ -261,10 +260,9 @@ export function spawnGuests(scene, prototypes, interiorGroup, { mobile = false }
       if (!node.isMesh) return;
       node.castShadow = false;
       node.frustumCulled = false;
-      if (node.material?.color) {
-        const tint = (proto.gender === 'f' ? FEMALE : MALE)[i % 8];
+      if (node.material) {
         node.material = node.material.clone();
-        node.material.color = new THREE.Color(tint);
+        if (node.material.color) node.material.color.set('#ffffff');
       }
     });
     const root = new THREE.Group();
