@@ -133,6 +133,9 @@ const POSES = {
   map: { e: 8, n: 140, yaw: 0, pitch: 0.4, zoom: 1 },
   wheel: { e: 70, n: -180, yaw: -0.38, pitch: 0.32, zoom: 1.05 },
   entrance: { e: -6.2, n: 156, yaw: -Math.PI / 2, pitch: 0.32, zoom: 1 },
+  hacker: { e: -2.5, n: 156, yaw: -Math.PI / 2, pitch: 0.18, zoom: 0.78 },
+  hof: { e: 1, n: 252, yaw: -Math.PI / 2, pitch: 0.16, zoom: 0.72 },
+  loewen: { e: 12, n: -70, yaw: Math.PI / 2, pitch: 0.16, zoom: 0.72 },
 };
 
 function applyPose(pose) {
@@ -269,7 +272,7 @@ function frame() {
   requestAnimationFrame(frame);
   const dt = Math.min(clock.getDelta(), 0.05);
   const time = clock.elapsedTime;
-  world.update(time);
+  world.update(time, camera.position);
   const circles = crowd.update(dt, camera.position, player.position);
   const edges = input.sample();
   if (shot === 'walk' || shot === 'run') {
@@ -358,7 +361,7 @@ function frame() {
       const x = px - Math.sin(yaw) * span;
       const z = pz - Math.cos(yaw) * span;
       const y = py + lift * (span / back);
-      if (y > 15 || !collision.blocked(x, z, 0.25)) break;
+      if (y > 15 || interior.active || !collision.blocked(x, z, 0.25)) break;
       span *= 0.7;
     }
     const want = new THREE.Vector3(
@@ -405,7 +408,7 @@ function frame() {
   }
   if (!api.ready) {
     api.ready = true;
-    if (params.get('test') === '1') api.test = selfTest();
+    if (params.get('test') === '1' && !params.has('hold')) api.test = selfTest();
     if (params.get('test') === 'touch' && !api.touchStarted) {
       api.touchStarted = true;
       runTouchTest();
@@ -414,6 +417,9 @@ function frame() {
       api.hudStarted = true;
       runHudTest();
     }
+  }
+  if (params.get('test') === '1' && params.has('hold') && !api.test && api.frames > 40) {
+    api.test = selfTest();
   }
 }
 

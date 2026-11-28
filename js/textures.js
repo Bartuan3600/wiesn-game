@@ -133,20 +133,42 @@ export function facadeTexture(trim) {
   }, 512, 256);
 }
 
+export function asphaltTexture() {
+  return canvasTexture((ctx, w, h) => {
+    ctx.fillStyle = '#5e6366';
+    ctx.fillRect(0, 0, w, h);
+    noise(ctx, w, h, 2200, () => {
+      const v = 70 + Math.random() * 55;
+      return `rgba(${v}, ${v + 1}, ${v}, 0.55)`;
+    });
+    for (let i = 0; i < 30; i++) {
+      ctx.fillStyle = 'rgba(30,32,32,0.35)';
+      ctx.beginPath();
+      ctx.ellipse(Math.random() * w, Math.random() * h, 8 + Math.random() * 16, 3, Math.random(), 0, 7);
+      ctx.fill();
+    }
+  }, 256, 256);
+}
+
 export function skyClothTexture() {
   return canvasTexture((ctx, w, h) => {
     const g = ctx.createLinearGradient(0, 0, 0, h);
-    g.addColorStop(0, '#7eb6e0');
-    g.addColorStop(1, '#d7ecf8');
+    g.addColorStop(0, '#4f93d4');
+    g.addColorStop(0.55, '#8ec4ea');
+    g.addColorStop(1, '#d5ecf8');
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = 'rgba(255,255,255,0.85)';
-    for (let i = 0; i < 18; i++) {
+    ctx.fillStyle = 'rgba(255,255,255,0.88)';
+    for (let i = 0; i < 16; i++) {
       ctx.beginPath();
-      ctx.ellipse(Math.random() * w, Math.random() * h * 0.7, 18 + Math.random() * 28, 8, 0, 0, 7);
+      ctx.ellipse((i * 97) % w, 30 + (i % 5) * 28, 26 + (i % 4) * 10, 10, 0, 0, 7);
       ctx.fill();
     }
-  }, 256, 128);
+    ctx.fillStyle = '#fff8d8';
+    for (let i = 0; i < 40; i++) {
+      ctx.fillRect((i * 53) % w, (i * 29) % h, 2, 2);
+    }
+  }, 512, 256);
 }
 
 export function coronaTexture() {

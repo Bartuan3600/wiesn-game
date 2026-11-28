@@ -1,6 +1,7 @@
 import * as THREE from './three.module.js';
 import { meadow, groundY, tents, rides, streets, places, bavaria, ruhmeshalle } from './layout.js';
-import { grassTexture, cobbleTexture, signTexture, lozengeTexture, woodTexture } from './textures.js';
+import { grassTexture, signTexture, lozengeTexture, woodTexture, asphaltTexture } from './textures.js';
+import { isSignature, buildSignature, buildKaefer } from './festzelt.js';
 import { dressWorld } from './dress.js';
 import { boxFrom } from './collide.js';
 
@@ -11,6 +12,7 @@ export function createWorld(scene, { shadows }) {
   const doors = [];
   const motions = [];
   const flags = [];
+  const detailGroups = [];
   const painted = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.84, metalness: 0.02 });
   const shells = [];
   const details = [];
@@ -37,10 +39,17 @@ export function createWorld(scene, { shadows }) {
     doors,
     dressing,
     sunDir: SUN,
-    update(time) {
+    update(time, camera) {
       for (const fn of motions) fn(time);
       for (const flag of flags) {
         flag.rotation.y = flag.userData.base + Math.sin(time * 1.7 + flag.userData.phase) * 0.35;
+      }
+      if (!camera) return;
+      for (const group of detailGroups) {
+        const a = group.userData.anchor;
+        if (!a) continue;
+        const dist = Math.hypot(camera.x - a.x, camera.z - a.z);
+        group.visible = dist < 130;
       }
     },
   };
@@ -74,8 +83,12 @@ export function createWorld(scene, { shadows }) {
   function buildTent(t) {
     const y0 = groundY(t.e);
     const base = at(t.e, t.n, y0);
-    boxes.push(boxFrom(t.e, t.n, t.ew, t.ns));
     doors.push(doorOf(t));
+    if (t.id === 'kaefer') {
+      detailGroups.push(buildKaefer(t, { scene, y0, boxes }));
+      return;
+    }
+    boxes.push(boxFrom(t.e, t.n, t.ew, t.ns));
     if (t.kind === 'stall') {
       buildStall(t, base, y0);
       return;
@@ -116,8 +129,12 @@ export function createWorld(scene, { shadows }) {
     shells.push(geo);
 
     const facade = t.door === 'east' || t.door === 'west' ? t.ns : t.ew;
-    addSign(t, y0 + t.wallH + 0.15, Math.min(facade * 0.78, 26));
-    addDoor(t, base);
+    if (isSignature(t.id)) {
+      detailGroups.push(buildSignature(t, { scene, y0, boxes, flags }));
+    } else {
+      addSign(t, y0 + t.wallH + 0.15, Math.min(facade * 0.78, 26));
+      addDoor(t, base);
+    }
     addWindows(t, base, y0);
     if (t.cupola) {
       const cup = new THREE.CylinderGeometry(1.1, 1.6, 2.4, 8);
@@ -126,7 +143,7 @@ export function createWorld(scene, { shadows }) {
       shells.push(cup);
     }
     // Corner flags on the big halls.
-    if (t.kind === 'big') {
+    if (t.kind === 'big' && !isSignature(t.id)) {
       const fx = t.ew * 0.42;
       const fz = t.ns * 0.46;
       for (const s of [-1, 1]) hangFlag(t.e + s * fx, y0 + t.ridge + 1.2, -(t.n + s * fz * 0.2));
@@ -299,7 +316,7 @@ function buildGround(scene) {
 }
 
 function buildStreets(scene) {
-  const map = cobbleTexture();
+  const map = asphaltTexture();
   for (const s of streets) {
     const geo = new THREE.PlaneGeometry(s.ew, s.ns);
     const uv = geo.attributes.uv;
@@ -307,10 +324,26 @@ function buildStreets(scene) {
     for (let i = 0; i < pos.count; i++) uv.setXY(i, pos.getX(i) * 0.42, pos.getY(i) * 0.42);
     const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map, roughness: 0.92, metalness: 0 }));
     mesh.rotation.x = -Math.PI / 2;
-    mesh.position.set(s.e, 0.05 + groundY(s.e), -s.n);
+    mesh.position.set(s.e, 0.06 + groundY(s.e), -s.n);
     mesh.receiveShadow = true;
     scene.add(mesh);
+    if (s.name === 'Wirtsbudenstraße' || s.name === 'Schaustellerstraße') {
+      const curb = new THREE.MeshStandardMaterial({ color: '#4e524e', roughness: 0.9 });
+      const alongNorth = s.ns >= s.ew;
+      for (const side of [-1, 1]) {
+        const w = alongNorth ? 0.7 : s.ew;
+        const d = alongNorth ? s.ns : 0.7;
+        const curbMesh = new THREE.Mesh(new THREE.BoxGeometry(w, 0.18, d), curb);
+        curbMesh.position.set(
+          s.e + (alongNorth ? side * (s.ew / 2) : 0),
+          0.16 + groundY(s.e),
+          -(s.n + (alongNorth ? 0 : side * (s.ns / 2)))
+        );
+        scene.add(curbMesh);
+      }
+    }
   }
+  buildStringLights(scene);
 }
 
 function buildWheel(g, r, motions) {
@@ -711,19 +744,49 @@ function buildTrees(scene) {
   scene.add(trunk, crown);
 }
 
+function buildStringLights(scene) {
+  const spots = [];
+  for (let n = -40; n <= 380; n += 12) spots.push([7, n, 6.2]);
+  const bulb = new THREE.InstancedMesh(
+    new THREE.SphereGeometry(0.16, 6, 5),
+    new THREE.MeshBasicMaterial({ color: '#ffd9a0' }),
+    spots.length
+  );
+  const dummy = new THREE.Object3D();
+  spots.forEach((s, i) => {
+    dummy.position.set(s[0], groundY(s[0]) + s[2], -s[1]);
+    dummy.rotation.set(0, 0, 0);
+    dummy.scale.set(1, 1, 1);
+    dummy.updateMatrix();
+    bulb.setMatrixAt(i, dummy.matrix);
+  });
+  scene.add(bulb);
+}
+
+const BOOTH_LABELS = ['Hendl', 'Brezn', 'Herzen', 'Schießen'];
+
 function buildKiosks(scene, boxes) {
   const spots = [];
-  for (let n = -80; n <= 370; n += 22) {
-    for (const e of [-4.2, 18.4]) {
-      const hit = tents.some((t) => Math.abs(e - t.e) < t.ew / 2 + 2.2 && Math.abs(n - t.n) < t.ns / 2 + 2.2)
-        || streets.some((s) => s.ns < s.ew && Math.abs(n - s.n) < 9 && Math.abs(e - s.e) < s.ew / 2);
-      if (!hit) spots.push([e, n]);
+  for (let n = -60; n <= 360; n += 36) {
+    for (const e of [3, 11]) {
+      const hit = tents.some((t) => Math.abs(e - t.e) < t.ew / 2 + 1.2 && Math.abs(n - t.n) < t.ns / 2 + 1.2);
+      if (!hit) spots.push([e, n, spots.length % BOOTH_LABELS.length]);
     }
+  }
+  for (let n = -40; n <= 340; n += 72) {
+    if (Math.abs(n - 120) < 10) continue;
+    spots.push([4.2, n, spots.length % BOOTH_LABELS.length]);
   }
   if (!spots.length) return;
   const base = new THREE.InstancedMesh(new THREE.BoxGeometry(2.5, 2.15, 2.1), new THREE.MeshStandardMaterial({ map: woodTexture(), color: '#c4a574', roughness: 0.82 }), spots.length);
   const awning = new THREE.InstancedMesh(new THREE.BoxGeometry(2.8, 0.14, 1.7), new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.7 }), spots.length);
   const colors = [new THREE.Color('#a33b34'), new THREE.Color('#2f6b4a'), new THREE.Color('#315f8a'), new THREE.Color('#e6d7b0')];
+  const signs = BOOTH_LABELS.map((label) => new THREE.InstancedMesh(
+    new THREE.PlaneGeometry(2.2, 0.7),
+    new THREE.MeshBasicMaterial({ map: signTexture(label, '#f6ecd4', '#6b2430') }),
+    spots.length
+  ));
+  const signCount = [0, 0, 0, 0];
   const dummy = new THREE.Object3D();
   spots.forEach((s, i) => {
     dummy.position.set(s[0], 1.2, -s[1]);
@@ -735,10 +798,18 @@ function buildKiosks(scene, boxes) {
     dummy.rotation.x = -0.25;
     dummy.updateMatrix();
     awning.setMatrixAt(i, dummy.matrix);
-    awning.setColorAt(i, colors[i % colors.length]);
+    awning.setColorAt(i, colors[s[2]]);
+    const sign = signs[s[2]];
+    const slot = signCount[s[2]]++;
+    dummy.position.set(s[0], 3.15, -s[1] + 1.15);
+    dummy.rotation.set(0, 0, 0);
+    dummy.scale.set(1, 1, 1);
+    dummy.updateMatrix();
+    sign.setMatrixAt(slot, dummy.matrix);
     boxes.push(boxFrom(s[0], s[1], 2.5, 2.1));
   });
-  scene.add(base, awning);
+  signs.forEach((mesh, i) => { mesh.count = signCount[i]; });
+  scene.add(base, awning, ...signs);
 }
 
 function buildLamps(scene) {

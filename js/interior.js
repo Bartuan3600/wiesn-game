@@ -1,158 +1,170 @@
 import * as THREE from './three.module.js';
-import { signTexture, skyClothTexture, woodTexture, coronaTexture, lozengeTexture } from './textures.js';
+import { skyClothTexture, woodTexture, signTexture } from './textures.js';
 import { createFigure } from './figures.js';
 
 const ORIGIN_Z = 3200;
+const WIDTH = 44.5;
+const LENGTH = 93;
+const HALF_W = WIDTH / 2;
+const HALF_L = LENGTH / 2;
 
-/** One festzelt you can walk into: sky-cloth ceiling, tables, stage. */
+/** Hacker-Festzelt, built the first time you walk in. 93 × 44.5 m. */
 export function createInterior(scene) {
   const group = new THREE.Group();
   group.position.set(0, 0, ORIGIN_Z);
   group.visible = false;
   scene.add(group);
 
-  const wood = woodTexture();
-  const woodMat = new THREE.MeshStandardMaterial({ map: wood, color: '#b88958', roughness: 0.78 });
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(22, 48), new THREE.MeshStandardMaterial({ map: wood, color: '#8d6840', roughness: 0.9 }));
-  floor.rotation.x = -Math.PI / 2;
-  floor.receiveShadow = true;
-  group.add(floor);
-
-  const ceil = new THREE.Mesh(new THREE.PlaneGeometry(22, 48), new THREE.MeshBasicMaterial({ map: skyClothTexture() }));
-  ceil.rotation.x = Math.PI / 2;
-  ceil.position.y = 7.2;
-  group.add(ceil);
-
-  // Trusses and side walls.
-  const beam = new THREE.MeshStandardMaterial({ color: '#5c3a24', roughness: 0.8 });
-  for (let z = -20; z <= 20; z += 8) {
-    const truss = new THREE.Mesh(new THREE.BoxGeometry(22, 0.28, 0.28), beam);
-    truss.position.set(0, 6.6, z);
-    group.add(truss);
-    const king = new THREE.Mesh(new THREE.BoxGeometry(0.22, 1.4, 0.22), beam);
-    king.position.set(0, 6.9, z);
-    group.add(king);
-  }
-  for (const side of [-1, 1]) {
-    const wall = new THREE.Mesh(new THREE.PlaneGeometry(48, 5.2), new THREE.MeshStandardMaterial({ map: wood, color: '#e7d7b8', roughness: 0.85 }));
-    wall.position.set(side * 11, 2.6, 0);
-    wall.rotation.y = side > 0 ? -Math.PI / 2 : Math.PI / 2;
-    group.add(wall);
-  }
-  const back = new THREE.Mesh(new THREE.PlaneGeometry(22, 6), new THREE.MeshStandardMaterial({ color: '#d9c7a2', roughness: 0.85 }));
-  back.position.set(0, 3, 24);
-  group.add(back);
-
   const boxes = [];
-  const wallPad = 0.6;
-  boxes.push({ minX: -11 - wallPad, maxX: -11 + wallPad, minZ: ORIGIN_Z - 24, maxZ: ORIGIN_Z + 24 });
-  boxes.push({ minX: 11 - wallPad, maxX: 11 + wallPad, minZ: ORIGIN_Z - 24, maxZ: ORIGIN_Z + 24 });
-  boxes.push({ minX: -11, maxX: 11, minZ: ORIGIN_Z + 23.4, maxZ: ORIGIN_Z + 24.6 });
-  boxes.push({ minX: -11, maxX: -1.6, minZ: ORIGIN_Z - 24.6, maxZ: ORIGIN_Z - 23.2 });
-  boxes.push({ minX: 1.6, maxX: 11, minZ: ORIGIN_Z - 24.6, maxZ: ORIGIN_Z - 23.2 });
+  let built = false;
+  const spawn = { x: 0, z: ORIGIN_Z - HALF_L + 16, yaw: 0 };
+  const exit = { x: 0, z: ORIGIN_Z - HALF_L + 3.2 };
 
-  // Long tables and benches down both sides. Leave the aisle and the door clear.
-  for (const side of [-1, 1]) {
-    for (let i = 0; i < 5; i++) {
-      const z = -14 + i * 7;
-      const table = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.12, 5.4), woodMat);
-      table.position.set(side * 6.2, 0.78, z);
-      group.add(table);
-      boxes.push({
-        minX: side * 6.2 - 1.7,
-        maxX: side * 6.2 + 1.7,
-        minZ: ORIGIN_Z + z - 2.8,
-        maxZ: ORIGIN_Z + z + 2.8,
+  function build() {
+    if (built) return;
+    built = true;
+    const wood = woodTexture();
+    const woodMat = new THREE.MeshStandardMaterial({ map: wood, color: '#b88958', roughness: 0.78 });
+    const floor = new THREE.Mesh(
+      new THREE.PlaneGeometry(WIDTH, LENGTH),
+      new THREE.MeshStandardMaterial({ map: wood, color: '#8d6840', roughness: 0.9 })
+    );
+    floor.rotation.x = -Math.PI / 2;
+    floor.receiveShadow = true;
+    group.add(floor);
+
+    const cloth = skyClothTexture();
+    cloth.wrapS = cloth.wrapT = THREE.RepeatWrapping;
+    cloth.repeat.set(3, 2);
+    const ceil = new THREE.Mesh(new THREE.PlaneGeometry(WIDTH + 6, LENGTH + 6), new THREE.MeshBasicMaterial({ map: cloth, side: THREE.DoubleSide }));
+    ceil.rotation.x = Math.PI / 2;
+    ceil.position.y = 12.4;
+    group.add(ceil);
+
+    const beamMat = new THREE.MeshStandardMaterial({ color: '#5c3a24', roughness: 0.8 });
+    const rib = new THREE.InstancedMesh(new THREE.BoxGeometry(WIDTH - 2, 0.35, 0.35), beamMat, 10);
+    const dummy = new THREE.Object3D();
+    for (let i = 0; i < 10; i++) {
+      dummy.position.set(0, 11.4, -HALF_L + 8 + i * 8.5);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      rib.setMatrixAt(i, dummy.matrix);
+    }
+    group.add(rib);
+
+    const wallMat = new THREE.MeshStandardMaterial({ map: wood, color: '#e7d7b8', roughness: 0.85 });
+    for (const side of [-1, 1]) {
+      const wall = new THREE.Mesh(new THREE.PlaneGeometry(LENGTH, 8), wallMat);
+      wall.position.set(side * HALF_W, 4, 0);
+      wall.rotation.y = side > 0 ? -Math.PI / 2 : Math.PI / 2;
+      group.add(wall);
+      const gallery = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.28, LENGTH - 16), woodMat);
+      gallery.position.set(side * (HALF_W - 2.2), 4.3, 0);
+      group.add(gallery);
+    }
+    const back = new THREE.Mesh(new THREE.PlaneGeometry(WIDTH, 8), wallMat);
+    back.position.set(0, 4, HALF_L);
+    group.add(back);
+
+    boxes.push({ minX: -HALF_W - 0.6, maxX: -HALF_W + 0.5, minZ: ORIGIN_Z - HALF_L, maxZ: ORIGIN_Z + HALF_L });
+    boxes.push({ minX: HALF_W - 0.5, maxX: HALF_W + 0.6, minZ: ORIGIN_Z - HALF_L, maxZ: ORIGIN_Z + HALF_L });
+    boxes.push({ minX: -HALF_W, maxX: HALF_W, minZ: ORIGIN_Z + HALF_L - 0.6, maxZ: ORIGIN_Z + HALF_L + 0.6 });
+    boxes.push({ minX: -HALF_W, maxX: -3.2, minZ: ORIGIN_Z - HALF_L - 0.6, maxZ: ORIGIN_Z - HALF_L + 0.5 });
+    boxes.push({ minX: 3.2, maxX: HALF_W, minZ: ORIGIN_Z - HALF_L - 0.6, maxZ: ORIGIN_Z - HALF_L + 0.5 });
+
+    const table = new THREE.InstancedMesh(new THREE.BoxGeometry(2.4, 0.12, 6.2), woodMat, 40);
+    const bench = new THREE.InstancedMesh(new THREE.BoxGeometry(0.42, 0.42, 6), woodMat, 80);
+    let ti = 0;
+    let bi = 0;
+    for (const side of [-1, 1]) {
+      for (const row of [10, 15]) {
+        for (let i = 0; i < 8; i++) {
+          const z = -30 + i * 8;
+          const x = side * row;
+          dummy.position.set(x, 0.78, z);
+          dummy.rotation.set(0, 0, 0);
+          dummy.scale.set(1, 1, 1);
+          dummy.updateMatrix();
+          table.setMatrixAt(ti++, dummy.matrix);
+          for (const b of [-1, 1]) {
+            dummy.position.set(x + b * 1.55, 0.28, z);
+            dummy.updateMatrix();
+            bench.setMatrixAt(bi++, dummy.matrix);
+          }
+        }
+      }
+    }
+    table.count = ti;
+    bench.count = bi;
+    group.add(table, bench);
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 4; i++) {
+        const z0 = -34 + i * 16;
+        const inner = 7.5;
+        const outer = 17.5;
+        boxes.push({
+          minX: Math.min(side * inner, side * outer),
+          maxX: Math.max(side * inner, side * outer),
+          minZ: ORIGIN_Z + z0,
+          maxZ: ORIGIN_Z + z0 + 11,
+        });
+      }
+    }
+
+    const stage = new THREE.Mesh(new THREE.CylinderGeometry(6.2, 6.4, 0.7, 16), woodMat);
+    stage.position.set(0, 0.35, 4);
+    group.add(stage);
+    boxes.push({ minX: -6.4, maxX: 6.4, minZ: ORIGIN_Z - 2.4, maxZ: ORIGIN_Z + 10.4 });
+    const crown = new THREE.Mesh(new THREE.TorusGeometry(2.4, 0.18, 6, 16), new THREE.MeshStandardMaterial({ color: '#e6c56a', roughness: 0.4, metalness: 0.3 }));
+    crown.rotation.x = Math.PI / 2;
+    crown.position.set(0, 5.2, 4);
+    group.add(crown);
+    const banner = new THREE.Mesh(
+      new THREE.PlaneGeometry(8, 1.3),
+      new THREE.MeshBasicMaterial({ map: signTexture('Himmel der Bayern', '#d7ecf8', '#1d4e89') })
+    );
+    banner.position.set(0, 8.4, 4);
+    group.add(banner);
+
+    const counter = new THREE.Mesh(new THREE.BoxGeometry(8, 1.1, 1.4), woodMat);
+    counter.position.set(16, 0.55, -28);
+    group.add(counter);
+    boxes.push({ minX: 12, maxX: 20.2, minZ: ORIGIN_Z - 29.2, maxZ: ORIGIN_Z - 26.6 });
+    const schenke = new THREE.Mesh(
+      new THREE.PlaneGeometry(4.2, 0.8),
+      new THREE.MeshBasicMaterial({ map: signTexture('Schenke', '#6b2430', '#f6ecd4') })
+    );
+    schenke.position.set(16, 2.1, -28.8);
+    group.add(schenke);
+
+    const seats = [
+      [-10, -26, 0.4], [15, -22, -0.6], [-15, -6, 1], [10, 2, 2.4],
+      [-10, 14, 0.2], [15, 18, 3], [-15, 26, -1], [10, -14, 1.5],
+    ];
+    seats.forEach(([x, z, yaw], i) => {
+      const guest = createFigure({
+        shirt: i % 2 ? '#f4efe4' : '#2c4f86',
+        pants: i % 3 ? '#5c2a38' : '#243656',
       });
-      for (const b of [-1, 1]) {
-        const bench = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.42, 5.2), woodMat);
-        bench.position.set(side * 6.2 + b * 1.9, 0.28, z);
-        group.add(bench);
-      }
-      for (let m = 0; m < 4; m++) {
-        const mug = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.1, 0.22, 6), new THREE.MeshStandardMaterial({ color: '#e6b23a', roughness: 0.35 }));
-        mug.position.set(side * 6.2 - 1 + m * 0.6, 0.96, z - 1.5 + (m % 2));
-        group.add(mug);
-      }
-    }
-  }
-
-  // Stage.
-  const stage = new THREE.Mesh(new THREE.BoxGeometry(10, 0.6, 5), woodMat);
-  stage.position.set(0, 0.3, 20);
-  group.add(stage);
-  boxes.push({ minX: -5, maxX: 5, minZ: ORIGIN_Z + 17.5, maxZ: ORIGIN_Z + 22.5 });
-  const banner = new THREE.Mesh(
-    new THREE.PlaneGeometry(6.5, 1.4),
-    new THREE.MeshBasicMaterial({ map: signTexture('Festzelt', '#f6ecd4', '#6b2430') })
-  );
-  banner.position.set(0, 4.6, 22.4);
-  group.add(banner);
-  for (let i = 0; i < 5; i++) {
-    const mus = createFigure({ shirt: i % 2 ? '#1a1a1a' : '#f4f1ea', pants: '#2a241c' });
-    mus.position.set(-3 + i * 1.5, 0.6, 20.4);
-    mus.rotation.y = Math.PI;
-    mus.scale.setScalar(0.92);
-    group.add(mus);
-  }
-
-  // Garlands and lanterns.
-  const flag = new THREE.InstancedMesh(
-    new THREE.PlaneGeometry(0.45, 0.32),
-    new THREE.MeshStandardMaterial({ map: lozengeTexture(), side: THREE.DoubleSide }),
-    40
-  );
-  const dummy = new THREE.Object3D();
-  for (let i = 0; i < 40; i++) {
-    dummy.position.set(-9 + (i % 20) * 0.95, 5.6, i < 20 ? -6 : 8);
-    dummy.rotation.set(0.4, 0, 0);
-    dummy.updateMatrix();
-    flag.setMatrixAt(i, dummy.matrix);
-  }
-  group.add(flag);
-
-  const glow = new THREE.SpriteMaterial({
-    map: coronaTexture(),
-    transparent: true,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
-  });
-  for (let z = -16; z <= 16; z += 8) {
-    for (const x of [-4, 4]) {
-      const lamp = new THREE.Mesh(
-        new THREE.BoxGeometry(0.28, 0.4, 0.28),
-        new THREE.MeshStandardMaterial({ color: '#ffd7a0', emissive: '#ff9a3a', emissiveIntensity: 0.9 })
-      );
-      lamp.position.set(x, 5.3, z);
-      group.add(lamp);
-      const s = new THREE.Sprite(glow);
-      s.position.set(x, 5.3, z);
-      s.scale.setScalar(2.2);
-      group.add(s);
-    }
-  }
-
-  // A few guests so the hall isn't empty. Kept low for phones.
-  const guests = [
-    [-6.2, -14, 0], [6.2, -7, Math.PI], [-6.2, 0, 0], [6.2, 7, Math.PI],
-    [-2, 12, 0.4], [2.5, 4, -0.6], [-3, -4, 1.2], [3.2, 16, Math.PI],
-  ];
-  guests.forEach(([x, z, yaw], i) => {
-    const g = createFigure({
-      shirt: i % 2 ? '#2c4f86' : '#f4f1ea',
-      pants: i % 3 ? '#5c2a38' : '#243656',
+      guest.position.set(x, 0, z);
+      guest.rotation.y = yaw;
+      group.add(guest);
     });
-    g.position.set(x, 0, z);
-    g.rotation.y = yaw;
-    g.scale.setScalar(0.95);
-    group.add(g);
-  });
-
-  const spawn = { x: 0, z: ORIGIN_Z - 16, yaw: 0 };
-  const exit = { x: 0, z: ORIGIN_Z - 22.4 };
+    for (let i = 0; i < 4; i++) {
+      const mus = createFigure({ shirt: i % 2 ? '#1a1a1a' : '#f6ecd4', pants: '#2a241c' });
+      mus.position.set(-2.2 + i * 1.5, 0.7, 4.2);
+      mus.rotation.y = Math.PI;
+      group.add(mus);
+    }
+    const barman = createFigure({ shirt: '#f4efe4', pants: '#2a241c' });
+    barman.position.set(16, 0, -26);
+    barman.rotation.y = Math.PI;
+    group.add(barman);
+  }
 
   function insideHall(x, z) {
-    return Math.abs(x) < 10.6 && z > ORIGIN_Z - 23.6 && z < ORIGIN_Z + 23.4;
+    return Math.abs(x) < HALF_W - 0.4 && z > ORIGIN_Z - HALF_L + 0.4 && z < ORIGIN_Z + HALF_L - 0.4;
   }
 
   return {
@@ -162,6 +174,7 @@ export function createInterior(scene) {
     boxes,
     spawn,
     enter(from) {
+      build();
       this.saved = { x: from.x, z: from.z, yaw: from.yaw };
       this.active = true;
       group.visible = true;
@@ -178,10 +191,11 @@ export function createInterior(scene) {
       return insideHall(x, z);
     },
     nearExit(x, z) {
-      return Math.hypot(x - exit.x, z - exit.z) < 3.2;
+      return Math.hypot(x - exit.x, z - exit.z) < 4.2;
     },
     nearTable(x, z) {
-      return Math.abs(Math.abs(x) - 6.2) < 2.2 && z > ORIGIN_Z - 18 && z < ORIGIN_Z + 16 && Math.abs(x) > 3;
+      const local = z - ORIGIN_Z;
+      return Math.abs(Math.abs(x) - 12) < 4 && local > -34 && local < 30 && Math.abs(x) > 6;
     },
     blocked(x, z, radius) {
       if (!insideHall(x, z)) return true;
