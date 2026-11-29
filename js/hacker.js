@@ -1,5 +1,5 @@
 import * as THREE from './three.module.js';
-import { canvasTexture } from './textures.js';
+import { canvasTexture, cobbleTexture } from './textures.js';
 import { boxFrom } from './collide.js';
 
 const WOOD = '#e2c48a';
@@ -371,8 +371,8 @@ function addSouthGarden(group, t, y0, south, east, boxes, seats) {
   const balconyDeep = 6.5;
   const bE = east - 2 - balconyLen / 2;
   const bN = south - balconyDeep / 2 - 0.4;
-  const floor = new THREE.Mesh(new THREE.BoxGeometry(balconyLen, 0.16, balconyDeep), new THREE.MeshStandardMaterial({ color: '#4a4038', roughness: 0.9 }));
-  floor.position.set(bE, y0 + 0.2, -bN);
+  const floor = new THREE.Mesh(new THREE.BoxGeometry(balconyLen, 0.04, balconyDeep), new THREE.MeshStandardMaterial({ color: '#6b5844', roughness: 0.92 }));
+  floor.position.set(bE, y0 + 0.04, -bN);
   group.add(floor);
   const membrane = new THREE.Mesh(new THREE.BoxGeometry(balconyLen + 0.6, 0.12, balconyDeep + 0.8), new THREE.MeshStandardMaterial({ color: '#f4f7fb', roughness: 0.85 }));
   membrane.position.set(bE, y0 + 3.3, -bN);
@@ -391,8 +391,8 @@ function addSouthGarden(group, t, y0, south, east, boxes, seats) {
     for (const row of [-1.4, 1.4]) {
       const e = bE - balconyLen / 2 + 4 + i * 5.6;
       const n = bN + row;
-      addTable(group, e, n, y0, tableMat, legMat);
-      pushSeats(seats, e, n, 0);
+      addTable(group, e, n, y0 + 0.06, tableMat, legMat);
+      pushSeats(seats, e, n, 0, 0.06);
       tableCount += 1;
     }
   }
@@ -401,9 +401,20 @@ function addSouthGarden(group, t, y0, south, east, boxes, seats) {
   const pDeep = 14;
   const pE = bE - 2;
   const pN = bN - balconyDeep / 2 - pDeep / 2 - 1.2;
-  const planks = new THREE.Mesh(new THREE.BoxGeometry(pLen, 0.12, pDeep), woodMat('#e7d3a8'));
-  planks.position.set(pE, y0 + 0.12, -pN);
-  group.add(planks);
+  const gravel = new THREE.Mesh(
+    new THREE.PlaneGeometry(pLen + 1.2, pDeep + 1.2),
+    new THREE.MeshStandardMaterial({ map: cobbleTexture(), color: '#9a7348', roughness: 1 })
+  );
+  gravel.rotation.x = -Math.PI / 2;
+  gravel.position.set(pE, y0 + 0.02, -pN);
+  gravel.receiveShadow = true;
+  group.add(gravel);
+  const plankMat = woodMat('#a56b3c');
+  for (let band = 0; band < 3; band++) {
+    const patch = new THREE.Mesh(new THREE.BoxGeometry(pLen - 4, 0.02, 1.1), plankMat);
+    patch.position.set(pE, y0 + 0.03, -(pN - pDeep / 2 + 2.2 + band * 4.2));
+    group.add(patch);
+  }
   const postMat = woodMat('#d7b56e');
   const posts = [];
   for (let ix = 0; ix < 7; ix++) {
@@ -442,8 +453,8 @@ function addSouthGarden(group, t, y0, south, east, boxes, seats) {
     for (let iz = 0; iz < 3; iz++) {
       const e = pE - pLen / 2 + 4 + ix * 6.2;
       const n = pN - pDeep / 2 + 3 + iz * 4;
-      addTable(group, e, n, y0, tableMat, legMat);
-      pushSeats(seats, e, n, 0);
+      addTable(group, e, n, y0 + 0.02, tableMat, legMat);
+      pushSeats(seats, e, n, 0, 0.02);
       tableCount += 1;
     }
   }
@@ -463,31 +474,33 @@ function addSouthGarden(group, t, y0, south, east, boxes, seats) {
   return { bulbs };
 }
 
-function addTable(group, e, n, y0, topMat, legMat) {
-  const top = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.08, 0.7), topMat);
-  top.position.set(e, y0 + 0.78, -n);
+function addTable(group, e, n, floorY, topMat, legMat) {
+  const top = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.07, 0.62), topMat);
+  top.position.set(e, floorY + 0.78, -n);
   group.add(top);
-  const legs = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.7, 0.08), legMat);
-  legs.position.set(e, y0 + 0.4, -n);
-  group.add(legs);
-  for (const s of [-0.72, 0.72]) {
-    const bench = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.06, 0.32), topMat);
-    bench.position.set(e, y0 + 0.47, -(n + s));
+  for (const end of [-0.85, 0.85]) {
+    const trestle = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.7, 0.5), legMat);
+    trestle.position.set(e + end, floorY + 0.38, -n);
+    group.add(trestle);
+  }
+  for (const s of [-0.98, 0.98]) {
+    const bench = new THREE.Mesh(new THREE.BoxGeometry(2.15, 0.05, 0.3), topMat);
+    bench.position.set(e, floorY + 0.48, -(n + s));
     group.add(bench);
     for (const end of [-0.9, 0.9]) {
-      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.44, 0.08), legMat);
-      leg.position.set(e + end, y0 + 0.22, -(n + s));
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.44, 0.07), legMat);
+      leg.position.set(e + end, floorY + 0.24, -(n + s));
       group.add(leg);
     }
   }
 }
 
-function pushSeats(seats, e, n, rot) {
-  for (const side of [-0.72, 0.72]) {
+function pushSeats(seats, e, n, rot, floorY) {
+  for (const side of [-0.98, 0.98]) {
     for (const along of [-0.5, 0.5]) {
       seats.push({
         x: e + along,
-        y: 0,
+        y: floorY,
         z: -(n + side),
         yaw: side > 0 ? rot : rot + Math.PI,
         sit: true,

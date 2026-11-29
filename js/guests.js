@@ -237,9 +237,159 @@ function gardenSpots() {
   return spots;
 }
 
+function markLive(spots, limit) {
+  const live = [];
+  for (let i = 0; i < spots.length && live.length < limit; i += 5) {
+    if (!spots[i].sit) continue;
+    spots[i].live = true;
+    live.push(spots[i]);
+  }
+  return live;
+}
+
+function protoFor(prototypes, index) {
+  return prototypes[index % prototypes.length];
+}
+
+function namedBone(root, pattern) {
+  return findBone(root, pattern);
+}
+
+function makeActor(proto, spot, parent) {
+  const rig = cloneSkeleton(proto.root);
+  const target = proto.gender === 'f' ? 1.68 : 1.78;
+  rig.scale.setScalar(target / Math.max(0.2, proto.size.height));
+  const mixer = new THREE.AnimationMixer(rig);
+  const idle = proto.clips.idle || proto.clips.walk;
+  if (idle) {
+    const action = mixer.clipAction(idle);
+    action.play();
+    mixer.setTime(0.2 + hash(spot.x * 10) * 0.4);
+  }
+  rig.updateMatrixWorld(true);
+  const standQ = new Map();
+  rig.traverse((bone) => {
+    if (bone.isBone) standQ.set(bone.name, bone.quaternion.clone());
+  });
+  bendLegs(rig);
+  rig.updateMatrixWorld(true);
+  const sitQ = new Map();
+  rig.traverse((bone) => {
+    if (bone.isBone) sitQ.set(bone.name, bone.quaternion.clone());
+  });
+  rig.traverse((node) => {
+    if (!node.isMesh) return;
+    node.castShadow = false;
+    node.frustumCulled = false;
+    if (node.material) {
+      node.material = node.material.clone();
+      if (node.material.color) node.material.color.set('#ffffff');
+    }
+  });
+  const box = new THREE.Box3().setFromObject(rig);
+  rig.position.y -= box.min.y;
+  const root = new THREE.Group();
+  root.add(rig);
+  root.position.set(spot.x, spot.y, spot.z);
+  root.rotation.y = spot.yaw || 0;
+  parent.add(root);
+  const pick = (re) => namedBone(rig, re);
+  return {
+    root,
+    rig,
+    mixer,
+    walk: proto.clips.walk || idle,
+    standQ,
+    sitQ,
+    arm: pick(/rightarm$/i),
+    fore: pick(/rightforearm$/i),
+    head: pick(/head$/i),
+    spine: pick(/spine$/i),
+    home: { x: spot.x, y: spot.y, z: spot.z, yaw: spot.yaw || 0, hall: parent !== undefined && parent.name !== 'garden-guests' },
+    gesture: Math.floor(hash(spot.z * 3 + spot.x) * 5),
+    phase: hash(spot.x + spot.z * 9) * 16,
+    mode: 'sit',
+  };
+}
+
+const _euler = new THREE.Euler();
+const _quat = new THREE.Quaternion();
+
+function poseBone(bone, base, ex, ey, ez) {
+  if (!bone || !base) return;
+  _euler.set(ex, ey, ez);
+  _quat.setFromEuler(_euler);
+  bone.quaternion.copy(base).multiply(_quat);
+}
+
+function blendPose(actor, towardStand) {
+  actor.rig.traverse((bone) => {
+    if (!bone.isBone) return;
+    const sit = actor.sitQ.get(bone.name);
+    const stand = actor.standQ.get(bone.name);
+    if (!sit || !stand) return;
+    bone.quaternion.copy(sit).slerp(stand, towardStand);
+  });
+}
+
+function stepActor(actor, dt, now) {
+  const cycle = (now + actor.phase) % 18;
+  if (cycle < 11) {
+    actor.mode = 'sit';
+    blendPose(actor, 0);
+    const g = actor.gesture;
+    const w = now * 1.4 + actor.phase;
+    if (g === 0) poseBone(actor.arm, actor.sitQ.get(actor.arm?.name), -1.5, 0, 0.2);
+    else if (g === 1) {
+      poseBone(actor.arm, actor.sitQ.get(actor.arm?.name), -1.15, 0.1, 0);
+      poseBone(actor.fore, actor.sitQ.get(actor.fore?.name), -1.1, 0, 0);
+    } else if (g === 2) poseBone(actor.head, actor.sitQ.get(actor.head?.name), 0, Math.sin(w * 2.2) * 0.45, 0);
+    else if (g === 3) {
+      poseBone(actor.spine, actor.sitQ.get(actor.spine?.name), Math.sin(w * 3) * 0.12, 0, 0);
+      poseBone(actor.head, actor.sitQ.get(actor.head?.name), -0.25, Math.sin(w) * 0.2, 0);
+    } else poseBone(actor.head, actor.sitQ.get(actor.head?.name), 0.05, Math.sin(w * 0.7) * 0.55, 0);
+    actor.root.position.set(actor.home.x, actor.home.y, actor.home.z);
+    actor.root.rotation.y = actor.home.yaw;
+    return;
+  }
+  if (cycle < 12.4) {
+    blendPose(actor, (cycle - 11) / 1.4);
+    actor.root.position.y = actor.home.y + ((cycle - 11) / 1.4) * 0.42;
+    return;
+  }
+  if (cycle < 15.2) {
+    if (actor.mode !== 'walk') {
+      actor.mode = 'walk';
+      if (actor.walk) {
+        actor.mixer.stopAllAction();
+        const action = actor.mixer.clipAction(actor.walk);
+        action.reset().play();
+      }
+    }
+    actor.mixer.update(dt);
+    const step = cycle - 12.4;
+    const dir = step < 1.4 ? 1 : -1;
+    const along = dir > 0 ? step : 2.8 - step;
+    const yaw = actor.home.yaw;
+    actor.root.position.set(
+      actor.home.x + Math.sin(yaw) * along * 0.9,
+      actor.home.y + 0.42,
+      actor.home.z + Math.cos(yaw) * along * 0.9
+    );
+    actor.root.rotation.y = yaw + (dir > 0 ? 0 : Math.PI);
+    return;
+  }
+  const k = 1 - (cycle - 15.2) / 2.8;
+  blendPose(actor, Math.max(0, k));
+  actor.root.position.set(actor.home.x, actor.home.y + Math.max(0, k) * 0.42, actor.home.z);
+  actor.root.rotation.y = actor.home.yaw;
+  actor.mode = 'sit';
+}
+
 /**
  * Seated and standing guests are baked idle poses on InstancedMeshes.
- * Only the waiters inside the Hacker hall keep a live mixer.
+ * A few nearby seats stay live so they can toast, talk, and occasionally stand.
+ * Waiters inside the Hacker hall keep their own mixers.
  */
 export function spawnGuests(scene, prototypes, interiorGroup, { mobile = false } = {}) {
   const api = { interior: 0, garden: 0, waiters: 0, animated: 0, update() {} };
@@ -263,7 +413,7 @@ export function spawnGuests(scene, prototypes, interiorGroup, { mobile = false }
 
   function scatter(root, spots, key) {
     posed.forEach((entry, index) => {
-      const mine = spots.filter((_, i) => i % posed.length === index);
+      const mine = spots.filter((spot, i) => !spot.live && i % posed.length === index);
       if (!mine.length) return;
       const geo = entry[key];
       const mesh = new THREE.InstancedMesh(geo, key === 'sit' ? entry.sitMat : entry.standMat, mine.length);
@@ -271,12 +421,19 @@ export function spawnGuests(scene, prototypes, interiorGroup, { mobile = false }
       root.add(mesh);
     });
   }
+  const liveInside = markLive(inside, mobile ? 8 : 12);
+  const liveOutside = markLive(outside, mobile ? 8 : 12);
   const sitSpots = inside.filter((s) => s.sit);
   const standSpots = inside.filter((s) => !s.sit);
   scatter(interiorRoot, sitSpots, 'sit');
   scatter(interiorRoot, standSpots, 'stand');
   scatter(gardenRoot, outside.filter((s) => s.sit), 'sit');
   scatter(gardenRoot, outside.filter((s) => !s.sit), 'stand');
+  const actors = [
+    ...liveInside.map((spot, i) => makeActor(protoFor(prototypes, i), spot, interiorGroup)),
+    ...liveOutside.map((spot, i) => makeActor(protoFor(prototypes, i + 3), spot, gardenRoot)),
+  ].filter(Boolean);
+  api.actors = actors.length;
   api.interior = inside.length;
   api.garden = outside.length;
   api.heights = posed.slice(0, 3).map((entry) => +entry.sit.userData.height.toFixed(2));
@@ -323,6 +480,12 @@ export function spawnGuests(scene, prototypes, interiorGroup, { mobile = false }
 
   api.update = (dt, interiorActive) => {
     gardenRoot.visible = !interiorActive;
+    const now = performance.now() * 0.001;
+    for (const actor of actors) {
+      const inHall = actor.home.hall;
+      if (inHall !== interiorActive) continue;
+      stepActor(actor, dt, now);
+    }
     if (!interiorActive) return;
     for (const waiter of waiters) {
       waiter.z += waiter.dir * dt * 1.15;
