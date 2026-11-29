@@ -2,7 +2,8 @@ import * as THREE from './three.module.js';
 import { clone as cloneSkeleton } from './loaders/jsm/utils/SkeletonUtils.js';
 import { tents } from './layout.js';
 import { isSignature, gardenTables } from './festzelt.js';
-import { hackerSeats } from './hacker.js';
+import { hackerSeats, hackerTableSpots } from './hacker.js';
+import { seatsAlong } from './props.js';
 
 function hash(n) {
   let a = (n + 1) * 0x6d2b79f5;
@@ -262,23 +263,8 @@ function fill(mesh, spots) {
   mesh.frustumCulled = false;
 }
 
-function interiorSpots(countCap) {
-  const spots = [];
-  for (const side of [-1, 1]) {
-    for (const row of [10, 15]) {
-      for (let i = 0; i < 8; i++) {
-        const tz = -30 + i * 8;
-        const tx = side * row;
-        for (const bench of [-1, 1]) {
-          const x = tx + bench * 1.7;
-          const yaw = x < tx ? Math.PI / 2 : -Math.PI / 2;
-          for (const along of [-1.8, -0.6, 0.6, 1.8]) {
-            spots.push({ x, y: 0, z: tz + along, yaw, sit: true, female: spots.length % 3 === 0 });
-          }
-        }
-      }
-    }
-  }
+function interiorSpots(countCap, props) {
+  const spots = seatsAlong(props.hallTables, props.benchOffset);
   for (let z = -34; z <= 36; z += 4.2) {
     if (Math.abs(z - 4) < 5.4) continue;
     const x = ((z + 34) / 4.2) % 2 < 1 ? -2.4 : 2.4;
@@ -298,7 +284,7 @@ function interiorSpots(countCap) {
   return spots.slice(0, countCap);
 }
 
-function gardenSpots() {
+function gardenSpots(props) {
   const spots = [];
   for (const tent of tents) {
     if (!isSignature(tent.id) || tent.id === 'hacker') continue;
@@ -331,6 +317,7 @@ function gardenSpots() {
     }
   }
   for (const seat of hackerSeats()) spots.push(seat);
+  for (const seat of seatsAlong(hackerTableSpots, props.benchOffset)) spots.push(seat);
   return spots;
 }
 
@@ -352,7 +339,7 @@ function namedBone(root, pattern) {
   return findBone(root, pattern);
 }
 
-function makeActor(proto, spot, parent) {
+function makeActor(proto, spot, parent, props) {
   const rig = cloneSkeleton(proto.root);
   const target = proto.gender === 'f' ? 1.68 : 1.78;
   rig.scale.setScalar(target / Math.max(0.2, proto.size.height));
@@ -391,6 +378,9 @@ function makeActor(proto, spot, parent) {
   root.rotation.y = spot.yaw || 0;
   parent.add(root);
   const pick = (re) => namedBone(rig, re);
+  const gesture = Math.floor(hash(spot.z * 3 + spot.x) * 5);
+  const hand = pick(/righthand|hand_r/i);
+  if (props && (gesture === 0 || gesture === 1) && hand) hand.add(props.makeHandKrug(rig.scale.x));
   return {
     root,
     rig,
@@ -400,11 +390,12 @@ function makeActor(proto, spot, parent) {
     sitQ,
     arm: pick(/rightarm$/i),
     fore: pick(/rightforearm$/i),
+    hand,
     head: pick(/head$/i),
     spine: pick(/spine$/i) || pick(/spine1/i),
     hips: pick(/hips|pelvis/i),
     home: { x: spot.x, y: spot.y, z: spot.z, yaw: spot.yaw || 0, hall: parent !== undefined && parent.name !== 'garden-guests' },
-    gesture: Math.floor(hash(spot.z * 3 + spot.x) * 5),
+    gesture,
     phase: hash(spot.x + spot.z * 9) * 16,
     mode: 'sit',
   };
@@ -500,7 +491,7 @@ function stepActor(actor, dt, now) {
  * A few nearby seats stay live so they can toast, talk, and occasionally stand.
  * Waiters inside the Hacker hall keep their own mixers.
  */
-export function spawnGuests(scene, prototypes, interiorGroup, { mobile = false } = {}) {
+export function spawnGuests(scene, prototypes, interiorGroup, { mobile = false, props = null } = {}) {
   const api = { interior: 0, garden: 0, waiters: 0, animated: 0, update() {} };
   if (!prototypes.length) return api;
   const posed = prototypes.map((proto) => {
@@ -511,8 +502,8 @@ export function spawnGuests(scene, prototypes, interiorGroup, { mobile = false }
   }).filter(Boolean);
 
   const cap = mobile ? 280 : 380;
-  const inside = interiorSpots(cap);
-  const outside = gardenSpots();
+  const inside = props ? interiorSpots(cap, props) : [];
+  const outside = props ? gardenSpots(props) : [];
   const interiorRoot = new THREE.Group();
   interiorRoot.name = 'interior-guests';
   interiorGroup.add(interiorRoot);
@@ -542,8 +533,8 @@ export function spawnGuests(scene, prototypes, interiorGroup, { mobile = false }
   scatter(gardenRoot, outside.filter((s) => s.sit), 'sit');
   scatter(gardenRoot, outside.filter((s) => !s.sit), 'stand');
   const actors = [
-    ...liveInside.map((spot, i) => makeActor(protoFor(prototypes, i), spot, interiorGroup)),
-    ...liveOutside.map((spot, i) => makeActor(protoFor(prototypes, i + 3), spot, gardenRoot)),
+    ...liveInside.map((spot, i) => makeActor(protoFor(prototypes, i), spot, interiorGroup, props)),
+    ...liveOutside.map((spot, i) => makeActor(protoFor(prototypes, i + 3), spot, gardenRoot, props)),
   ].filter(Boolean);
   api.actors = actors.length;
   api.interior = inside.length;

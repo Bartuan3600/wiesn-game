@@ -1,5 +1,6 @@
 import * as THREE from './three.module.js';
 import { skyClothTexture, woodTexture, signTexture, hallMuralTexture } from './textures.js';
+import { requestHallProps } from './props.js';
 
 const DECK_Y = 3.48;
 const ORIGIN_Z = 3200;
@@ -56,7 +57,7 @@ function addHimmel(group, dummy, beamMat) {
   for (let i = 0; i < 18; i++) {
     const x = starX[i];
     const ceilY = ridgeY - (Math.abs(x) / run) * rise;
-    const s = 1.15 + (i % 4) * 0.45;
+    const s = 1.35 + (i % 4) * 0.55;
     dummy.position.set(x, ceilY - 1.7 - (i % 3) * 0.45, starZ[i % starZ.length]);
     dummy.rotation.set(0.4, i, 0.2);
     dummy.scale.set(s, s * 1.35, s);
@@ -262,42 +263,7 @@ export function createInterior(scene) {
     boxes.push({ minX: -HALF_W, maxX: -3.2, minZ: ORIGIN_Z - HALF_L - 0.6, maxZ: ORIGIN_Z - HALF_L + 0.5 });
     boxes.push({ minX: 3.2, maxX: HALF_W, minZ: ORIGIN_Z - HALF_L - 0.6, maxZ: ORIGIN_Z - HALF_L + 0.5 });
 
-    const table = new THREE.InstancedMesh(new THREE.BoxGeometry(2.4, 0.12, 6.2), woodMat, 40);
-    const bench = new THREE.InstancedMesh(new THREE.BoxGeometry(0.32, 0.06, 5.6), woodMat, 80);
-    const benchLeg = new THREE.InstancedMesh(new THREE.BoxGeometry(0.08, 0.44, 0.08), woodMat, 320);
-    let ti = 0;
-    let bi = 0;
-    let li = 0;
-    for (const side of [-1, 1]) {
-      for (const row of [10, 15]) {
-        for (let i = 0; i < 8; i++) {
-          const z = -30 + i * 8;
-          const x = side * row;
-          dummy.position.set(x, 0.78, z);
-          dummy.rotation.set(0, 0, 0);
-          dummy.scale.set(1, 1, 1);
-          dummy.updateMatrix();
-          table.setMatrixAt(ti++, dummy.matrix);
-          for (const b of [-1, 1]) {
-            const bx = x + b * 1.7;
-            dummy.position.set(bx, 0.47, z);
-            dummy.rotation.set(0, 0, 0);
-            dummy.scale.set(1, 1, 1);
-            dummy.updateMatrix();
-            bench.setMatrixAt(bi++, dummy.matrix);
-            for (const end of [-2.4, 2.4]) {
-              dummy.position.set(bx, 0.22, z + end);
-              dummy.updateMatrix();
-              benchLeg.setMatrixAt(li++, dummy.matrix);
-            }
-          }
-        }
-      }
-    }
-    table.count = ti;
-    bench.count = bi;
-    benchLeg.count = li;
-    group.add(table, bench, benchLeg);
+    requestHallProps(group);
     for (const side of [-1, 1]) {
       for (let i = 0; i < 4; i++) {
         const z0 = -34 + i * 16;

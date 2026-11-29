@@ -4,6 +4,7 @@ import { clone as cloneSkeleton } from './loaders/jsm/utils/SkeletonUtils.js';
 import { groundY } from './layout.js';
 import { tents } from './layout.js';
 import { spawnGuests, swayNow } from './guests.js';
+import { loadFestProps } from './props.js';
 
 const MALE_TINTS = ['#ffffff', '#f7f1e8', '#f4f7fb', '#f3f6ef', '#f8f3f0', '#f6f3ec', '#f4f2ee', '#f8f4e8'];
 const FEMALE_TINTS = ['#ffffff', '#f8f1f3', '#f6f3f8', '#f3f6fb', '#f4f7f0', '#f8f4ef', '#f7f1ee', '#f8f3e8'];
@@ -83,9 +84,16 @@ export function createCrowd(scene, { count = 64, interior = null, mobile = false
       }
     }
     if (!prototypes.length) return;
+    let props = null;
+    try {
+      props = await loadFestProps();
+    } catch (error) {
+      console.warn('Fest-Requisiten', error);
+    }
     if (interior) {
       try {
-        api.guests = spawnGuests(scene, prototypes, interior, { mobile });
+        api.guests = spawnGuests(scene, prototypes, interior, { mobile, props });
+        api.props = props;
         api.guestStats = {
           interior: api.guests.interior,
           garden: api.guests.garden,
@@ -240,6 +248,7 @@ export function createCrowd(scene, { count = 64, interior = null, mobile = false
   }
 
   function update(dt, camera, player, interiorActive = false) {
+    if (api.props) api.props.update(camera, interiorActive);
     if (api.guests) api.guests.update(dt, interiorActive, camera);
     const circles = [];
     let visible = 0;
