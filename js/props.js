@@ -7,6 +7,8 @@ const SEAT = 0.47;
 const KRUG_HEIGHT = 0.2;
 const BASKET_WIDTH = 0.3;
 const FAR = 60;
+export const HALL_ROWS = [0, 4.6, -4.6, 10, -10, 15, -15];
+const STAGE_GAP = [-3, 11];
 
 let pending = null;
 const mounts = { hall: null, garden: null };
@@ -91,11 +93,10 @@ export function requestGardenProps(group, spots) {
 
 function hallTables() {
   const tables = [];
-  for (const side of [-1, 1]) {
-    for (const row of [10, 15]) {
-      for (let z = -32; z <= 30; z += 3) {
-        tables.push({ x: side * row, y: 0, z, yaw: Math.PI / 2 });
-      }
+  for (const row of HALL_ROWS) {
+    for (let z = -32; z <= 30; z += 3) {
+      if (Math.abs(row) < 7 && z > STAGE_GAP[0] && z < STAGE_GAP[1]) continue;
+      tables.push({ x: row, y: 0, z, yaw: Math.PI / 2 });
     }
   }
   return tables;
@@ -133,7 +134,7 @@ export function seatsAlong(tables, benchOffset) {
 function spawnSet(parent, tables, table, krug, basket, origin) {
   const group = new THREE.Group();
   parent.add(group);
-  const tableMesh = instanced(table.geometry, table.material, tables.length);
+  const tableMeshes = table.parts.map((part) => instanced(part.geometry, part.material, tables.length));
   const krugs = [];
   const baskets = [];
   const dummy = new THREE.Object3D();
@@ -143,7 +144,7 @@ function spawnSet(parent, tables, table, krug, basket, origin) {
     dummy.rotation.set(0, spot.yaw || 0, 0);
     dummy.scale.set(1, 1, 1);
     dummy.updateMatrix();
-    tableMesh.setMatrixAt(i, dummy.matrix);
+    for (const mesh of tableMeshes) mesh.setMatrixAt(i, dummy.matrix);
     top.set(0.42, TABLE_TOP, 0.08).applyMatrix4(dummy.matrix);
     krugs.push({ x: top.x, y: top.y, z: top.z, yaw: spot.yaw || 0 });
     if (i % 3 === 0) {
@@ -156,12 +157,12 @@ function spawnSet(parent, tables, table, krug, basket, origin) {
   fillSimple(krugMesh, krugs);
   fillSimple(basketMesh, baskets);
   basketMesh.count = baskets.length;
-  group.add(tableMesh, krugMesh, basketMesh);
+  group.add(...tableMeshes, krugMesh, basketMesh);
   return {
     group,
     origin,
     parts: [
-      { mesh: tableMesh, spots: tables },
+      ...tableMeshes.map((mesh) => ({ mesh, spots: tables })),
       { mesh: krugMesh, spots: krugs },
       { mesh: basketMesh, spots: baskets },
     ],
@@ -169,7 +170,7 @@ function spawnSet(parent, tables, table, krug, basket, origin) {
 }
 
 function instanced(geometry, material, count) {
-  const mat = material.clone();
+  const mat = material;
   mat.side = THREE.DoubleSide;
   const mesh = new THREE.InstancedMesh(geometry, mat, Math.max(1, count));
   mesh.count = count;
@@ -214,55 +215,106 @@ function cull(set, camera) {
 function collectGeometry(root) {
   root.updateMatrixWorld(true);
   const box = new THREE.Box3().setFromObject(root);
-  const parts = [];
+  const positions = [];
+  const uvs = [];
+  const indices = [];
   let material = null;
+  const v = new THREE.Vector3();
   root.traverse((node) => {
     if (!node.isMesh) return;
-    const geo = node.geometry.clone();
-    geo.applyMatrix4(node.matrixWorld);
-    parts.push(geo);
-    material = material || node.material;
+    material = material || (Array.isArray(node.material) ? node.material[0] : node.material);
+    const pos = node.geometry.attributes.position;
+    const uv = node.geometry.attributes.uv;
+    const index = node.geometry.index;
+    const base = positions.length / 3;
+    for (let i = 0; i < pos.count; i++) {
+      v.fromBufferAttribute(pos, i).applyMatrix4(node.matrixWorld);
+      positions.push(v.x, v.y, v.z);
+      if (uv) uvs.push(uv.getX(i), uv.getY(i));
+    }
+    if (index) {
+      for (let i = 0; i < index.count; i++) indices.push(index.getX(i) + base);
+    } else {
+      for (let i = 0; i < pos.count; i++) indices.push(base + i);
+    }
   });
-  const geo = parts.length === 1 ? parts[0] : mergeGeometries(parts);
-  return { geo, material: Array.isArray(material) ? material[0] : material, box };
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  if (uvs.length === positions.length / 3 * 2) geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  return { geo, material, box };
 }
 
-function mergeGeometries(parts) {
-  let count = 0;
-  for (const geo of parts) count += geo.attributes.position.count;
-  const pos = new Float32Array(count * 3);
-  const uv = new Float32Array(count * 2);
-  let hasUv = true;
-  const index = [];
-  let base = 0;
-  let offset = 0;
-  for (const geo of parts) {
-    const p = geo.attributes.position;
-    const u = geo.attributes.uv;
-    if (!u) hasUv = false;
-    for (let i = 0; i < p.count; i++) {
-      pos[(offset + i) * 3] = p.getX(i);
-      pos[(offset + i) * 3 + 1] = p.getY(i);
-      pos[(offset + i) * 3 + 2] = p.getZ(i);
-      if (u) {
-        uv[(offset + i) * 2] = u.getX(i);
-        uv[(offset + i) * 2 + 1] = u.getY(i);
-      }
-    }
-    if (geo.index) {
-      for (let i = 0; i < geo.index.count; i++) index.push(geo.index.getX(i) + base);
-    } else {
-      for (let i = 0; i < p.count; i++) index.push(base + i);
-    }
-    base += p.count;
-    offset += p.count;
+function readableMaterial(source) {
+  const map = source?.map || null;
+  if (map) map.colorSpace = THREE.SRGBColorSpace;
+  const mat = new THREE.MeshStandardMaterial({
+    map,
+    color: '#ffffff',
+    roughness: 0.8,
+    metalness: 0,
+  });
+  mat.side = THREE.DoubleSide;
+  return mat;
+}
+
+function plankMaterial() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 128;
+  canvas.height = 64;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#f3ddb4';
+  ctx.fillRect(0, 0, 128, 64);
+  for (let y = 0; y < 64; y += 16) {
+    ctx.fillStyle = y % 32 === 0 ? '#e7c892' : '#f7e6c4';
+    ctx.fillRect(0, y, 128, 14);
+    ctx.strokeStyle = 'rgba(120, 78, 36, 0.28)';
+    ctx.strokeRect(0.5, y + 0.5, 127, 14);
   }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  if (hasUv) geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-  geo.setIndex(index);
-  geo.computeVertexNormals();
-  return geo;
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  const mat = new THREE.MeshStandardMaterial({
+    map,
+    color: '#ffffff',
+    roughness: 0.82,
+    metalness: 0,
+  });
+  mat.side = THREE.DoubleSide;
+  return mat;
+}
+
+function splitPlanks(geo) {
+  const pos = geo.attributes.position;
+  const index = geo.index;
+  const wood = [];
+  const frame = [];
+  const a = new THREE.Vector3();
+  const b = new THREE.Vector3();
+  const c = new THREE.Vector3();
+  const ab = new THREE.Vector3();
+  const ac = new THREE.Vector3();
+  const triCount = index.count / 3;
+  for (let t = 0; t < triCount; t++) {
+    const i0 = index.getX(t * 3);
+    const i1 = index.getX(t * 3 + 1);
+    const i2 = index.getX(t * 3 + 2);
+    a.fromBufferAttribute(pos, i0);
+    b.fromBufferAttribute(pos, i1);
+    c.fromBufferAttribute(pos, i2);
+    ab.subVectors(b, a);
+    ac.subVectors(c, a);
+    const ny = ab.x * ac.z - ab.z * ac.x;
+    const y = (a.y + b.y + c.y) / 3;
+    const horiz = Math.abs(ny) / Math.max(1e-5, ab.length() * ac.length());
+    const up = horiz > 0.55 && y > 0.32;
+    (up ? wood : frame).push(i0, i1, i2);
+  }
+  const planks = geo.clone();
+  planks.setIndex(wood);
+  const legs = geo.clone();
+  legs.setIndex(frame);
+  return { planks, legs };
 }
 
 function fitTable(root) {
@@ -277,9 +329,17 @@ function fitTable(root) {
   const fitted = geo.boundingBox;
   geo.translate(-(fitted.min.x + fitted.max.x) / 2, 0, -(fitted.min.z + fitted.max.z) / 2);
   const bench = liftBenches(geo, SEAT);
+  geo.computeVertexNormals();
   geo.computeBoundingBox();
   geo.computeBoundingSphere();
-  return { geometry: geo, material, bench };
+  const split = splitPlanks(geo);
+  return {
+    bench,
+    parts: [
+      { geometry: split.planks, material: plankMaterial() },
+      { geometry: split.legs, material: readableMaterial(material) },
+    ],
+  };
 }
 
 function liftBenches(geo, targetSeat) {
@@ -329,7 +389,8 @@ function fitUpright(root, target) {
   geo.translate(-(fitted.min.x + fitted.max.x) / 2, 0, -(fitted.min.z + fitted.max.z) / 2);
   geo.computeVertexNormals();
   geo.computeBoundingSphere();
+  const clean = readableMaterial(material);
   const object = new THREE.Group();
-  object.add(new THREE.Mesh(geo, material));
-  return { geometry: geo, material, object };
+  object.add(new THREE.Mesh(geo, clean));
+  return { geometry: geo, material: clean, object };
 }

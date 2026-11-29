@@ -1,6 +1,6 @@
 import * as THREE from './three.module.js';
 import { skyClothTexture, woodTexture, signTexture, hallMuralTexture } from './textures.js';
-import { requestHallProps } from './props.js';
+import { requestHallProps, HALL_ROWS } from './props.js';
 
 const DECK_Y = 3.48;
 const ORIGIN_Z = 3200;
@@ -264,6 +264,17 @@ export function createInterior(scene) {
     boxes.push({ minX: 3.2, maxX: HALF_W, minZ: ORIGIN_Z - HALF_L - 0.6, maxZ: ORIGIN_Z - HALF_L + 0.5 });
 
     requestHallProps(group);
+    for (const row of HALL_ROWS) {
+      if (Math.abs(row) > 6) continue;
+      for (const [z0, z1] of [[-36, -3], [11, 36]]) {
+        boxes.push({
+          minX: row - 1.15,
+          maxX: row + 1.15,
+          minZ: ORIGIN_Z + z0,
+          maxZ: ORIGIN_Z + z1,
+        });
+      }
+    }
     for (const side of [-1, 1]) {
       for (let i = 0; i < 4; i++) {
         const z0 = -34 + i * 16;

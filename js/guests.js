@@ -265,10 +265,11 @@ function fill(mesh, spots) {
 
 function interiorSpots(countCap, props) {
   const spots = seatsAlong(props.hallTables, props.benchOffset);
-  for (let z = -34; z <= 36; z += 4.2) {
-    if (Math.abs(z - 4) < 5.4) continue;
-    const x = ((z + 34) / 4.2) % 2 < 1 ? -2.4 : 2.4;
-    spots.push({ x, y: 0, z, yaw: x < 0 ? Math.PI / 2 : -Math.PI / 2, sit: false, female: spots.length % 2 === 0 });
+  for (let z = -32; z <= 32; z += 3.4) {
+    for (const x of [-2.3, 2.3, -7.2, 7.2]) {
+      if (Math.abs(x) < 4 && Math.abs(z - 4) < 7) continue;
+      spots.push({ x, y: 0, z, yaw: x < 0 ? Math.PI / 2 : -Math.PI / 2, sit: false, female: spots.length % 2 === 0 });
+    }
   }
   for (let i = 0; i < 12; i++) {
     const a = (i / 12) * Math.PI * 2;
@@ -501,7 +502,7 @@ export function spawnGuests(scene, prototypes, interiorGroup, { mobile = false, 
     return { proto, stand: stand.geo, standMat: stand.material, sit: sit.geo, sitMat: sit.material };
   }).filter(Boolean);
 
-  const cap = mobile ? 280 : 380;
+  const cap = mobile ? 420 : 640;
   const inside = props ? interiorSpots(cap, props) : [];
   const outside = props ? gardenSpots(props) : [];
   const interiorRoot = new THREE.Group();
@@ -547,8 +548,10 @@ export function spawnGuests(scene, prototypes, interiorGroup, { mobile = false, 
 
   const waiters = [];
   const staff = prototypes.filter((p) => /waiter|kellner|waitress|bedienung/i.test(p.file));
-  const chosen = staff.length ? staff : prototypes.slice(0, 2);
-  for (let i = 0; i < 6; i++) {
+  const women = prototypes.filter((p) => p.gender === 'f');
+  const chosen = women.length ? women : (staff.length ? staff : prototypes.slice(0, 2));
+  const lanes = [-2.3, 2.3, -7.2, 7.2];
+  for (let i = 0; i < 8; i++) {
     const proto = chosen[i % chosen.length];
     const cloned = cloneSkeleton(proto.root);
     const scale = (proto.gender === 'f' ? 1.68 : 1.78) / proto.size.height;
@@ -572,8 +575,19 @@ export function spawnGuests(scene, prototypes, interiorGroup, { mobile = false, 
       action.play();
       action.time = hash(i + 3) * clip.duration;
     }
-    const x = i % 2 ? -3.1 : 3.1;
-    const z = -32 + (i % 3) * 18;
+    const x = lanes[i % lanes.length];
+    const z = -30 + (i % 4) * 14;
+    let hand = null;
+    cloned.traverse((bone) => {
+      if (!hand && bone.isBone && /righthand|hand_r/i.test(bone.name)) hand = bone;
+    });
+    if (props && hand) {
+      for (let k = 0; k < 3; k++) {
+        const mug = props.makeHandKrug(scale);
+        mug.position.set(0.02, 0.04 + k * 0.09, 0.04);
+        hand.add(mug);
+      }
+    }
     root.position.set(x, 0, z);
     interiorGroup.add(root);
     waiters.push({ root, mixer, x, z, dir: i % 2 ? 1 : -1 });
