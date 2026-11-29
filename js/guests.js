@@ -147,6 +147,102 @@ function bakePose(proto, sit) {
   return { geo, material: ownMaterial(sourceMat) };
 }
 
+const swayClock = { value: Number(new URLSearchParams(location.search).get('sway')) || 0 };
+export function swayNow() {
+  return swayClock.value;
+}
+const swayCam = { value: new THREE.Vector3() };
+
+const SWAY_HEADER = `
+attribute float swayPhase;
+attribute float swaySpeed;
+attribute float swayAmp;
+uniform float uTime;
+uniform vec3 uCam;
+uniform vec3 uOrigin;
+uniform float uHip;
+`;
+
+const SWAY_BODY = `
+{
+  vec3 worldGuest = uOrigin + instanceMatrix[3].xyz;
+  float lod = 1.0 - smoothstep(28.0, 40.0, distance(worldGuest, uCam));
+  float side = sin(uTime * swaySpeed + swayPhase);
+  float fore = sin(uTime * swaySpeed * 0.82 + swayPhase * 1.37);
+  float laugh = smoothstep(0.9, 0.99, sin(uTime * 0.33 + swayPhase * 2.1));
+  float amp = swayAmp * (1.0 + laugh * 2.1) * lod;
+  float h = transformed.y;
+  float body = clamp((h - 0.12) / max(uHip, 0.25), 0.0, 1.0);
+  float roll = side * amp * 0.11 * body;
+  float pitch = fore * amp * 0.08 * body;
+  vec3 p = transformed;
+  float pivot = uHip * 0.92;
+  p.y -= pivot;
+  float cr = cos(roll);
+  float sr = sin(roll);
+  float x1 = p.x * cr - p.y * sr;
+  float y1 = p.x * sr + p.y * cr;
+  float cp = cos(pitch);
+  float sp = sin(pitch);
+  float y2 = y1 * cp - p.z * sp;
+  float z2 = y1 * sp + p.z * cp;
+  p.x = x1;
+  p.y = y2;
+  p.z = z2;
+  float head = clamp((h - uHip - 0.28) / 0.28, 0.0, 1.0);
+  float hy = side * amp * 0.3 * head;
+  float ch = cos(hy);
+  float sh = sin(hy);
+  float hx = p.x * ch - p.z * sh;
+  float hz = p.x * sh + p.z * ch;
+  p.x = mix(p.x, hx, head);
+  p.z = mix(p.z, hz, head);
+  p.y += pivot + fore * amp * 0.012 * body;
+  transformed = p;
+}
+`;
+
+function swayMaterial(source, hip, origin) {
+  const mat = source.clone();
+  const originU = { value: origin.clone() };
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uTime = swayClock;
+    shader.uniforms.uCam = swayCam;
+    shader.uniforms.uOrigin = originU;
+    shader.uniforms.uHip = { value: hip };
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `${SWAY_HEADER}\n#include <common>`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\n${SWAY_BODY}`);
+  };
+  mat.customProgramCacheKey = () => 'wiesn-sway-1';
+  return mat;
+}
+
+function swayGeometry(src, spots) {
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', src.attributes.position);
+  if (src.attributes.normal) geo.setAttribute('normal', src.attributes.normal);
+  if (src.attributes.uv) geo.setAttribute('uv', src.attributes.uv);
+  if (src.index) geo.setIndex(src.index);
+  geo.boundingBox = src.boundingBox;
+  geo.boundingSphere = src.boundingSphere;
+  const n = spots.length;
+  const phase = new Float32Array(n);
+  const speed = new Float32Array(n);
+  const amp = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const spot = spots[i];
+    const seed = Math.imul(i + 1, 0x9e3779b1) ^ Math.imul(Math.round(spot.x * 10), 0x85ebca6b);
+    phase[i] = hash(seed) * Math.PI * 2;
+    speed[i] = 1.5 + hash(seed + 3) * 1.1;
+    amp[i] = 0.7 + hash(seed + 9) * 0.55;
+  }
+  geo.setAttribute('swayPhase', new THREE.InstancedBufferAttribute(phase, 1));
+  geo.setAttribute('swaySpeed', new THREE.InstancedBufferAttribute(speed, 1));
+  geo.setAttribute('swayAmp', new THREE.InstancedBufferAttribute(amp, 1));
+  return geo;
+}
+
 function fill(mesh, spots) {
   const dummy = new THREE.Object3D();
   spots.forEach((spot, i) => {
@@ -184,15 +280,16 @@ function interiorSpots(countCap) {
     }
   }
   for (let z = -34; z <= 36; z += 4.2) {
+    if (Math.abs(z - 4) < 5.4) continue;
     const x = ((z + 34) / 4.2) % 2 < 1 ? -2.4 : 2.4;
     spots.push({ x, y: 0, z, yaw: x < 0 ? Math.PI / 2 : -Math.PI / 2, sit: false, female: spots.length % 2 === 0 });
   }
   for (let i = 0; i < 12; i++) {
     const a = (i / 12) * Math.PI * 2;
     spots.push({
-      x: Math.cos(a) * 4.8,
-      y: 0.72,
-      z: 4 + Math.sin(a) * 3.2,
+      x: Math.cos(a) * 4.2,
+      y: 3.62,
+      z: 4 + Math.sin(a) * 2.4,
       yaw: a + Math.PI,
       sit: false,
       female: i % 2 === 0,
@@ -304,7 +401,8 @@ function makeActor(proto, spot, parent) {
     arm: pick(/rightarm$/i),
     fore: pick(/rightforearm$/i),
     head: pick(/head$/i),
-    spine: pick(/spine$/i),
+    spine: pick(/spine$/i) || pick(/spine1/i),
+    hips: pick(/hips|pelvis/i),
     home: { x: spot.x, y: spot.y, z: spot.z, yaw: spot.yaw || 0, hall: parent !== undefined && parent.name !== 'garden-guests' },
     gesture: Math.floor(hash(spot.z * 3 + spot.x) * 5),
     phase: hash(spot.x + spot.z * 9) * 16,
@@ -339,15 +437,26 @@ function stepActor(actor, dt, now) {
     blendPose(actor, 0);
     const g = actor.gesture;
     const w = now * 1.4 + actor.phase;
+    const speed = 0.8 + (actor.phase % 1) * 0.7;
+    const side = Math.sin(now * speed + actor.phase);
+    const fore = Math.sin(now * speed * 0.8 + actor.phase * 1.4);
+    const big = g === 0 || g === 1 || g === 3 ? 2.4 : 1;
+    const a = 0.04 * big;
     if (g === 0) poseBone(actor.arm, actor.sitQ.get(actor.arm?.name), -1.5, 0, 0.2);
     else if (g === 1) {
       poseBone(actor.arm, actor.sitQ.get(actor.arm?.name), -1.15, 0.1, 0);
       poseBone(actor.fore, actor.sitQ.get(actor.fore?.name), -1.1, 0, 0);
-    } else if (g === 2) poseBone(actor.head, actor.sitQ.get(actor.head?.name), 0, Math.sin(w * 2.2) * 0.45, 0);
-    else if (g === 3) {
-      poseBone(actor.spine, actor.sitQ.get(actor.spine?.name), Math.sin(w * 3) * 0.12, 0, 0);
-      poseBone(actor.head, actor.sitQ.get(actor.head?.name), -0.25, Math.sin(w) * 0.2, 0);
-    } else poseBone(actor.head, actor.sitQ.get(actor.head?.name), 0.05, Math.sin(w * 0.7) * 0.55, 0);
+    }
+    poseBone(actor.hips, actor.sitQ.get(actor.hips?.name), fore * a * 0.55, side * a * 0.35, side * a);
+    let sx = fore * a;
+    if (g === 3) sx += Math.sin(w * 3) * 0.12;
+    poseBone(actor.spine, actor.sitQ.get(actor.spine?.name), sx, 0, side * a * 0.85);
+    let hx = fore * 0.05 * big;
+    let hy = side * 0.1 * big;
+    if (g === 2) hy = Math.sin(w * 2.2) * 0.45;
+    else if (g === 3) { hx = -0.25; hy = Math.sin(w) * 0.2; }
+    else if (g === 4) hy = Math.sin(w * 0.7) * 0.55;
+    poseBone(actor.head, actor.sitQ.get(actor.head?.name), hx, hy, side * 0.03);
     actor.root.position.set(actor.home.x, actor.home.y, actor.home.z);
     actor.root.rotation.y = actor.home.yaw;
     return;
@@ -415,8 +524,11 @@ export function spawnGuests(scene, prototypes, interiorGroup, { mobile = false }
     posed.forEach((entry, index) => {
       const mine = spots.filter((spot, i) => !spot.live && i % posed.length === index);
       if (!mine.length) return;
-      const geo = entry[key];
-      const mesh = new THREE.InstancedMesh(geo, key === 'sit' ? entry.sitMat : entry.standMat, mine.length);
+      const geo = swayGeometry(entry[key], mine);
+      const hip = key === 'sit' ? 0.55 : 0.95;
+      const origin = root.name === 'interior-guests' ? new THREE.Vector3(0, 0, 3200) : new THREE.Vector3();
+      const mat = swayMaterial(key === 'sit' ? entry.sitMat : entry.standMat, hip, origin);
+      const mesh = new THREE.InstancedMesh(geo, mat, mine.length);
       fill(mesh, mine);
       root.add(mesh);
     });
@@ -478,9 +590,11 @@ export function spawnGuests(scene, prototypes, interiorGroup, { mobile = false }
   api.waiters = waiters.length;
   api.animated = waiters.length;
 
-  api.update = (dt, interiorActive) => {
+  api.update = (dt, interiorActive, camera) => {
     gardenRoot.visible = !interiorActive;
-    const now = performance.now() * 0.001;
+    swayClock.value += dt;
+    if (camera) swayCam.value.copy(camera);
+    const now = swayClock.value;
     for (const actor of actors) {
       const inHall = actor.home.hall;
       if (inHall !== interiorActive) continue;

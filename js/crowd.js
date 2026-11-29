@@ -3,7 +3,7 @@ import { GLTFLoader } from './loaders/jsm/loaders/GLTFLoader.js';
 import { clone as cloneSkeleton } from './loaders/jsm/utils/SkeletonUtils.js';
 import { groundY } from './layout.js';
 import { tents } from './layout.js';
-import { spawnGuests } from './guests.js';
+import { spawnGuests, swayNow } from './guests.js';
 
 const MALE_TINTS = ['#ffffff', '#f7f1e8', '#f4f7fb', '#f3f6ef', '#f8f3f0', '#f6f3ec', '#f4f2ee', '#f8f4e8'];
 const FEMALE_TINTS = ['#ffffff', '#f8f1f3', '#f6f3f8', '#f3f6fb', '#f4f7f0', '#f8f4ef', '#f7f1ee', '#f8f3e8'];
@@ -190,6 +190,14 @@ export function createCrowd(scene, { count = 64, interior = null, mobile = false
     }
     root.position.set(spot.e, groundY(spot.e), -spot.n);
     root.rotation.y = spot.yaw;
+    const pickBone = (pattern) => {
+      let found = null;
+      cloned.traverse((bone) => {
+        if (found || !bone.isBone) return;
+        if (pattern.test(bone.name)) found = bone;
+      });
+      return found;
+    };
     return {
       root,
       mixer,
@@ -205,10 +213,34 @@ export function createCrowd(scene, { count = 64, interior = null, mobile = false
       gender,
       tick: index % 3,
       debt: 0,
+      hips: pickBone(/hips|pelvis/i),
+      spine: pickBone(/spine$/i) || pickBone(/spine1/i),
+      head: pickBone(/head$/i),
+      swayPhase: rand() * Math.PI * 2,
+      swaySpeed: 0.8 + rand() * 0.85,
     };
   }
 
+  const swayEuler = new THREE.Euler();
+  const swayQuat = new THREE.Quaternion();
+  function nudgeBone(bone, x, y, z) {
+    if (!bone) return;
+    swayEuler.set(x, y, z);
+    swayQuat.setFromEuler(swayEuler);
+    bone.quaternion.multiply(swayQuat);
+  }
+  function nudgeIdle(person, time) {
+    const side = Math.sin(time * person.swaySpeed + person.swayPhase);
+    const fore = Math.sin(time * person.swaySpeed * 0.8 + person.swayPhase * 1.3);
+    const laugh = Math.sin(time * 0.33 + person.swayPhase * 2.1) > 0.9 ? 2.3 : 1;
+    const a = 0.05 * laugh;
+    nudgeBone(person.hips, fore * a * 0.45, side * a * 0.35, side * a);
+    nudgeBone(person.spine, fore * a * 1.15, 0, side * a * 0.75);
+    nudgeBone(person.head, fore * a * 0.35, side * a * 2.1, 0);
+  }
+
   function update(dt, camera, player, interiorActive = false) {
+    if (api.guests) api.guests.update(dt, interiorActive, camera);
     const circles = [];
     let visible = 0;
     let animated = 0;
@@ -224,22 +256,21 @@ export function createCrowd(scene, { count = 64, interior = null, mobile = false
       near.push(person);
     }
     near.sort((a, b) => a._dist - b._dist);
-    const mixerCap = 12;
     for (let i = 0; i < near.length; i++) {
       const person = near[i];
       visible += 1;
       if (person.mode === 'walk') stepWalker(person, dt, player);
       person.root.position.set(person.e, groundY(person.e), -person.n);
       person.root.rotation.y = person.yaw;
-      if (i < mixerCap) {
+      if (person._dist < 40) {
         person.mixer.update(dt);
+        if (person.mode !== 'walk') nudgeIdle(person, swayNow());
         animated += 1;
       }
       if (player && Math.hypot(person.e - player.x, -person.n - player.z) < 8) {
         circles.push({ x: person.e, z: -person.n, r: 0.42 });
       }
     }
-    if (api.guests) api.guests.update(dt, interiorActive);
     api.visible = visible;
     api.animated = animated + (interiorActive && api.guests ? api.guests.animated : 0);
     return circles;

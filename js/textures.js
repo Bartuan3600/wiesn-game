@@ -153,22 +153,97 @@ export function asphaltTexture() {
 export function skyClothTexture() {
   return canvasTexture((ctx, w, h) => {
     const g = ctx.createLinearGradient(0, 0, 0, h);
-    g.addColorStop(0, '#4f93d4');
-    g.addColorStop(0.55, '#8ec4ea');
-    g.addColorStop(1, '#d5ecf8');
+    g.addColorStop(0, '#3e86c9');
+    g.addColorStop(0.42, '#7eb6e4');
+    g.addColorStop(1, '#d7eef8');
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = 'rgba(255,255,255,0.88)';
-    for (let i = 0; i < 16; i++) {
+    ctx.fillStyle = 'rgba(255,255,255,0.92)';
+    for (let i = 0; i < 28; i++) {
+      const x = (i * 137) % w;
+      const y = 18 + ((i * 53) % (h - 36));
       ctx.beginPath();
-      ctx.ellipse((i * 97) % w, 30 + (i % 5) * 28, 26 + (i % 4) * 10, 10, 0, 0, 7);
+      ctx.ellipse(x, y, 34 + (i % 5) * 12, 12 + (i % 3) * 4, 0, 0, 7);
+      ctx.ellipse(x + 22, y + 2, 20, 10, 0, 0, 7);
       ctx.fill();
     }
-    ctx.fillStyle = '#fff8d8';
-    for (let i = 0; i < 40; i++) {
-      ctx.fillRect((i * 53) % w, (i * 29) % h, 2, 2);
+    ctx.fillStyle = 'rgba(255,248,220,0.85)';
+    for (let i = 0; i < 18; i++) {
+      ctx.beginPath();
+      ctx.arc((i * 89) % w, (i * 47) % h, 1.4, 0, 7);
+      ctx.fill();
     }
   }, 512, 256);
+}
+
+/** Upper-wall Munich panorama for the Hacker hall, painted flat like a tent cloth. */
+export function hallMuralTexture() {
+  return canvasTexture((ctx, w, h) => {
+    const sky = ctx.createLinearGradient(0, 0, 0, h);
+    sky.addColorStop(0, '#6eaddc');
+    sky.addColorStop(0.22, '#d5eaf6');
+    sky.addColorStop(0.45, '#cfe3c4');
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = 'rgba(255,255,255,0.9)';
+    for (let i = 0; i < 6; i++) {
+      ctx.beginPath();
+      ctx.ellipse(40 + i * 170, 22, 36, 10, 0, 0, 7);
+      ctx.fill();
+    }
+    ctx.fillStyle = '#7d9a62';
+    ctx.fillRect(0, h * 0.42, w, h * 0.58);
+    const moduleW = w / 4;
+    for (let m = 0; m < 4; m++) {
+      const x = m * moduleW;
+      ctx.fillStyle = '#f3ead8';
+      ctx.fillRect(x + 12, h * 0.46, 34, h * 0.26);
+      ctx.fillRect(x + 52, h * 0.4, 26, h * 0.32);
+      ctx.fillStyle = '#a33b2c';
+      ctx.beginPath();
+      ctx.moveTo(x + 8, h * 0.48);
+      ctx.lineTo(x + 29, h * 0.32);
+      ctx.lineTo(x + 50, h * 0.48);
+      ctx.fill();
+      ctx.fillRect(x + 52, h * 0.32, 26, h * 0.1);
+      ctx.fillStyle = '#3a2414';
+      ctx.fillRect(x + 20, h * 0.54, 6, 9);
+      ctx.fillRect(x + 32, h * 0.54, 6, 9);
+      ctx.fillRect(x + 60, h * 0.5, 5, 8);
+      if (m % 2 === 0) {
+        ctx.fillStyle = '#e4d3a8';
+        ctx.fillRect(x + 96, h * 0.22, 18, h * 0.5);
+        ctx.fillStyle = '#6a2a22';
+        ctx.beginPath();
+        ctx.moveTo(x + 90, h * 0.26);
+        ctx.lineTo(x + 105, h * 0.04);
+        ctx.lineTo(x + 120, h * 0.26);
+        ctx.fill();
+        ctx.fillStyle = '#3a2414';
+        ctx.fillRect(x + 102, h * 0.46, 6, 12);
+      } else {
+        ctx.fillStyle = '#d5dde3';
+        ctx.fillRect(x + 108, h * 0.42, 10, h * 0.22);
+        ctx.fillStyle = '#7eb4c8';
+        ctx.beginPath();
+        ctx.ellipse(x + 113, h * 0.66, 26, 9, 0, 0, 7);
+        ctx.fill();
+        ctx.fillStyle = '#d5dde3';
+        ctx.fillRect(x + 92, h * 0.62, 42, 6);
+      }
+      ctx.fillStyle = '#5a3a24';
+      ctx.fillRect(x + 160, h * 0.5, 7, h * 0.22);
+      ctx.fillStyle = '#2c6a38';
+      ctx.beginPath();
+      ctx.arc(x + 163, h * 0.46, 18, 0, 7);
+      ctx.arc(x + 176, h * 0.5, 12, 0, 7);
+      ctx.fill();
+      ctx.fillStyle = '#e7e2d4';
+      for (let p = 0; p < 5; p++) {
+        ctx.fillRect(x + 188, h * 0.58 + p * 3, 4, 2);
+      }
+    }
+  }, 1024, 256);
 }
 
 export function coronaTexture() {

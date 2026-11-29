@@ -16,7 +16,10 @@ export function createPlayerController(root) {
   let current = null;
   let fallback = null;
   let model = null;
-  let phase = 0;
+  let phase = Number(new URLSearchParams(location.search).get('sway')) || 0;
+  let swayBones = null;
+  const swayEuler = new THREE.Euler();
+  const swayQuat = new THREE.Quaternion();
   let ready = false;
   let clipNames = [];
 
@@ -85,6 +88,38 @@ export function createPlayerController(root) {
     return { clips: clipNames, height: TARGET_HEIGHT, url };
   }
 
+  function pickBone(pattern) {
+    let found = null;
+    if (!model) return null;
+    model.traverse((bone) => {
+      if (found || !bone.isBone) return;
+      if (pattern.test(bone.name)) found = bone;
+    });
+    return found;
+  }
+
+  function nudgeBone(bone, x, y, z) {
+    if (!bone) return;
+    swayEuler.set(x, y, z);
+    swayQuat.setFromEuler(swayEuler);
+    bone.quaternion.multiply(swayQuat);
+  }
+
+  function swayIdle(time) {
+    if (!swayBones) {
+      swayBones = {
+        hips: pickBone(/hips|pelvis/i),
+        spine: pickBone(/spine$/i) || pickBone(/spine1/i),
+        head: pickBone(/head$/i),
+      };
+    }
+    const side = Math.sin(time * 1.15);
+    const fore = Math.sin(time * 0.9 + 1.2);
+    nudgeBone(swayBones.hips, fore * 0.02, side * 0.015, side * 0.035);
+    nudgeBone(swayBones.spine, fore * 0.04, 0, side * 0.03);
+    nudgeBone(swayBones.head, fore * 0.03, side * 0.08, 0);
+  }
+
   function update(dt, speed, sprint, airborne) {
     phase += dt * (sprint ? 13 : 8.5);
     if (mixer) {
@@ -93,6 +128,7 @@ export function createPlayerController(root) {
         fadeTo(name);
       }
       mixer.update(dt);
+      if (speed < 0.2 && !airborne) swayIdle(phase);
       return;
     }
     if (fallback) stepFigure(fallback, phase, speed > 0.2 && !airborne, sprint);
