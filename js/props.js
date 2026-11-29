@@ -1,6 +1,7 @@
 import * as THREE from './three.module.js';
 import { GLTFLoader } from './loaders/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from './loaders/jsm/libs/meshopt_decoder.module.js';
+import { signatureTableSpots } from './festzelt.js';
 const TABLE_LENGTH = 2.2;
 const TABLE_TOP = 0.78;
 const SEAT = 0.47;
@@ -39,7 +40,7 @@ async function loadAll() {
     seat: SEAT,
     top: TABLE_TOP,
     hallTables: hallTables(),
-    gardenTables: (mounts.gardenSpots || []).map((spot) => ({ ...spot })),
+    gardenTables: [...(mounts.gardenSpots || []), ...signatureTableSpots],
     krugTemplate: krug.object,
     addHall(group) {
       if (mounts.hall) return;

@@ -1,5 +1,5 @@
 import * as THREE from './three.module.js';
-import { canvasTexture, lozengeTexture, woodTexture, signTexture } from './textures.js';
+import { canvasTexture, lozengeTexture, woodTexture, signTexture, cobbleTexture } from './textures.js';
 import { boxFrom } from './collide.js';
 
 const SIGNATURE = new Set([
@@ -10,6 +10,22 @@ const SIGNATURE = new Set([
 export function isSignature(id) {
   return SIGNATURE.has(id);
 }
+
+export const signatureTableSpots = [];
+
+const LABELS = {
+  schottenhamel: ['SCHOTTENHAMEL', '#f3ebda', '#1a1410'],
+  hofbraeu: ['HOFBRÄU FESTZELT', '#f4f1ea', '#1e4a8a'],
+  augustiner: ['AUGUSTINER', '#f0e6d0', '#1f6b4a'],
+  paulaner: ['PAULANER FESTZELT', '#f6edd8', '#1c3f73'],
+  loewen: ['LÖWENBRÄU', '#f3efe6', '#1a140f'],
+  schuetzen: ['SCHÜTZEN FESTZELT', '#ede4d4', '#6a4a2a'],
+  armbrust: ['ARMBRUSTSCHÜTZEN', '#efe6d4', '#6e2430'],
+  ochsen: ['OCHSENBRATEREI', '#e2b84a', '#2a1c10'],
+  marstall: ['MARSTALL', '#f3e6c8', '#2a1c10'],
+  braeurosl: ['PSCHORR BRÄUROSL', '#1e3a7a', '#f4f0e8'],
+  kaefer: ['Käfer', '#c9a060', '#c01e28'],
+};
 
 function band(ctx, w, h, text, bg, fg, y = 0.62) {
   ctx.fillStyle = bg;
@@ -203,6 +219,94 @@ function addTower(group, h, color, cap) {
   }
 }
 
+function dressFront(t, y0, group) {
+  const span = t.door === 'east' || t.door === 'west' ? t.ns : t.ew;
+  const facadeW = span * 0.94;
+  const gableH = Math.min(t.ridge || 12, 13);
+  const face = faceOf(t, 0.45);
+  const board = new THREE.Mesh(
+    new THREE.PlaneGeometry(facadeW, gableH),
+    new THREE.MeshStandardMaterial({ map: facadeTexture(t.id), roughness: 0.78, metalness: 0 })
+  );
+  board.position.set(t.e + face.x, y0 + gableH * 0.46, -t.n + face.z);
+  board.rotation.y = face.rot;
+  group.add(board);
+  const label = LABELS[t.id];
+  if (label) {
+    const signFace = faceOf(t, 0.72);
+    const sign = new THREE.Mesh(
+      new THREE.PlaneGeometry(Math.min(facadeW * 0.5, 24), 2.05),
+      new THREE.MeshBasicMaterial({ map: signTexture(label[0], label[1], label[2]) })
+    );
+    sign.position.set(t.e + signFace.x, y0 + gableH * 0.78, -t.n + signFace.z);
+    sign.rotation.y = signFace.rot;
+    group.add(sign);
+  }
+  const along = t.door === 'north' || t.door === 'south';
+  const deckFace = faceOf(t, 1.2);
+  const deck = new THREE.Mesh(
+    new THREE.BoxGeometry(along ? facadeW * 0.78 : 1.1, 0.2, along ? 1.1 : facadeW * 0.78),
+    mat('#d7b56e', 0.82)
+  );
+  deck.position.set(t.e + deckFace.x, y0 + gableH * 0.4, -t.n + deckFace.z);
+  group.add(deck);
+  const bloomFace = faceOf(t, 1.8);
+  const bloom = new THREE.Mesh(
+    new THREE.BoxGeometry(along ? facadeW * 0.78 : 0.32, 0.24, along ? 0.32 : facadeW * 0.78),
+    mat('#c41e3a', 0.72)
+  );
+  bloom.position.set(t.e + bloomFace.x, y0 + gableH * 0.4 + 0.16, -t.n + bloomFace.z);
+  group.add(bloom);
+  emblem(t, y0, group, gableH, face);
+}
+
+function emblem(t, y0, group, gableH, face) {
+  const px = t.e + face.x;
+  const pz = -t.n + face.z;
+  const lateral = t.door === 'east' || t.door === 'west';
+  if (t.id === 'schottenhamel') {
+    for (const s of [-1, 1]) {
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.62, 15, 8), mat('#3a5fbf', 0.7));
+      pole.position.set(px + (lateral ? 0 : s * t.ew * 0.28), y0 + 7.5, pz + (lateral ? s * t.ns * 0.28 : 0));
+      group.add(pole);
+    }
+    const medal = new THREE.Mesh(new THREE.CircleGeometry(1.25, 16), mat('#2a2118'));
+    medal.position.set(px, y0 + gableH * 0.92, pz);
+    medal.rotation.y = face.rot;
+    group.add(medal);
+  } else if (t.id === 'loewen') {
+    const lion = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.7, 0.7), mat('#c9a03a', 0.55));
+    lion.position.set(px, y0 + gableH * 0.52, pz);
+    group.add(lion);
+  } else if (t.id === 'ochsen') {
+    for (const s of [-1, 1]) {
+      const fig = new THREE.Mesh(new THREE.BoxGeometry(0.7, 2.1, 0.45), mat(s < 0 ? '#6a4a2a' : '#f4efe4', 0.8));
+      fig.position.set(px + (lateral ? 0 : s * 5.5), y0 + 2.4, pz + (lateral ? s * 5.5 : 0));
+      group.add(fig);
+    }
+  } else if (t.id === 'marstall') {
+    const heart = new THREE.Mesh(new THREE.SphereGeometry(1.5, 8, 6), mat('#c45a6a', 0.6));
+    heart.scale.set(1, 1.2, 0.4);
+    heart.position.set(px, y0 + gableH * 0.52, pz);
+    group.add(heart);
+  } else if (t.id === 'braeurosl') {
+    const awning = new THREE.Mesh(
+      new THREE.BoxGeometry(lateral ? 1.1 : Math.min(spanOf(t), 34), 0.32, lateral ? Math.min(spanOf(t), 34) : 1.1),
+      mat('#2e6b4a', 0.75)
+    );
+    awning.position.set(px, y0 + gableH * 0.46, pz);
+    group.add(awning);
+  } else if (t.id === 'hofbraeu') {
+    const shield = new THREE.Mesh(new THREE.BoxGeometry(3.4, 3.8, 0.35), mat('#1a3f7a', 0.5));
+    shield.position.set(px, y0 + gableH * 0.88, pz);
+    group.add(shield);
+  }
+}
+
+function spanOf(t) {
+  return t.door === 'east' || t.door === 'west' ? t.ns : t.ew;
+}
+
 /**
  * Signature front, tower and beer-garden markers for one big tent.
  * Visual extras go in `group` so they can be hidden when far away.
@@ -210,31 +314,7 @@ function addTower(group, h, color, cap) {
  */
 export function buildSignature(t, { scene, y0, boxes, flags }) {
   const group = new THREE.Group();
-  const face = faceOf(t, 0.4);
-  const facadeW = (t.door === 'east' || t.door === 'west' ? t.ns : t.ew) * 0.92;
-  const board = new THREE.Mesh(
-    new THREE.PlaneGeometry(facadeW, t.wallH * 0.92),
-    new THREE.MeshStandardMaterial({ map: facadeTexture(t.id), roughness: 0.84 })
-  );
-  board.position.set(t.e + face.x, y0 + t.wallH * 0.48, -t.n + face.z);
-  board.rotation.y = face.rot;
-  group.add(board);
-  const names = {
-    hacker: 'Hacker Festzelt', schottenhamel: 'SCHOTTENHAMEL', hofbraeu: 'HOFBRÄU',
-    augustiner: 'AUGUSTINER', paulaner: 'PAULANER FESTZELT', loewen: 'LÖWENBRÄU',
-    schuetzen: 'SCHÜTZEN FESTZELT', armbrust: 'ARMBRUSTSCHÜTZEN', ochsen: 'SPATENBRÄU',
-    marstall: 'MARSTALL', braeurosl: 'BRÄUROSL',
-  };
-  if (names[t.id]) {
-    const signFace = faceOf(t, 0.7);
-    const sign = new THREE.Mesh(
-      new THREE.PlaneGeometry(Math.min(facadeW * 0.62, 20), 2.6),
-      new THREE.MeshBasicMaterial({ map: signTexture(names[t.id], '#1a140f', '#f6ecd4') })
-    );
-    sign.position.set(t.e + signFace.x, y0 + t.wallH * 0.78, -t.n + signFace.z);
-    sign.rotation.y = signFace.rot;
-    group.add(sign);
-  }
+  dressFront(t, y0, group);
 
   const arch = faceOf(t, 1.1);
   const wood = mat('#4a3424', 0.8);
@@ -256,7 +336,7 @@ export function buildSignature(t, { scene, y0, boxes, flags }) {
   const garden = gardenRect(t);
   const pad = new THREE.Mesh(
     new THREE.PlaneGeometry(garden.ew, garden.ns),
-    new THREE.MeshStandardMaterial({ color: '#b7b3aa', roughness: 0.95 })
+    new THREE.MeshStandardMaterial({ map: cobbleTexture(), color: '#b08958', roughness: 1 })
   );
   pad.rotation.x = -Math.PI / 2;
   pad.position.set(garden.e, y0 + 0.07, -garden.n);
@@ -289,15 +369,15 @@ export function buildSignature(t, { scene, y0, boxes, flags }) {
   });
 
   garden.tables.forEach((p) => {
-    const table = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.12, 0.8), mat('#d7c39a', 0.8));
-    table.position.set(p[0], y0 + 0.78, -p[1]);
-    table.rotation.y = p[2];
-    group.add(table);
-    const bench = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.1, 0.32), mat('#6b4228', 0.85));
-    bench.position.set(p[0], y0 + 0.42, -p[1] + 0.55);
-    bench.rotation.y = p[2];
-    group.add(bench);
+    signatureTableSpots.push({ x: p[0], y: y0 + 0.02, z: -p[1], yaw: p[2] || 0 });
   });
+  for (const [te, tn] of garden.trees) {
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.32, 2.4, 6), mat('#6b4a30', 0.9));
+    trunk.position.set(te, y0 + 1.2, -tn);
+    const crown = new THREE.Mesh(new THREE.IcosahedronGeometry(1.35, 0), mat('#3d6a32', 0.9));
+    crown.position.set(te, y0 + 3.1, -tn);
+    group.add(trunk, crown);
+  }
 
   for (const fence of garden.fences) {
     boxes.push(boxFrom(fence.e, fence.n, fence.ew, fence.ns));
@@ -312,8 +392,7 @@ export function buildSignature(t, { scene, y0, boxes, flags }) {
 }
 
 export function buildKaefer(t, ctx) {
-  const { scene, y0, boxes } = ctx;
-  boxes.push(boxFrom(t.e, t.n, t.ew, t.ns));
+  const { scene, y0 } = ctx;
   const group = new THREE.Group();
   const wood = new THREE.MeshStandardMaterial({ map: woodTexture(), color: '#c4a574', roughness: 0.82 });
   const body = new THREE.Mesh(new THREE.BoxGeometry(t.ew, 6.2, t.ns), wood);
@@ -333,6 +412,16 @@ export function buildKaefer(t, ctx) {
   board.position.set(t.e + face.x, y0 + 4.2, -t.n + face.z);
   board.rotation.y = face.rot;
   group.add(board);
+  const garden = gardenRect(t);
+  const gravel = new THREE.Mesh(
+    new THREE.PlaneGeometry(garden.ew, garden.ns),
+    new THREE.MeshStandardMaterial({ map: cobbleTexture(), color: '#b08958', roughness: 1 })
+  );
+  gravel.rotation.x = -Math.PI / 2;
+  gravel.position.set(garden.e, y0 + 0.04, -garden.n);
+  group.add(gravel);
+  garden.tables.forEach((p) => signatureTableSpots.push({ x: p[0], y: y0 + 0.02, z: -p[1], yaw: p[2] || 0 }));
+  for (const fence of garden.fences) ctx.boxes.push(boxFrom(fence.e, fence.n, fence.ew, fence.ns));
   group.userData.anchor = new THREE.Vector3(t.e, 0, -t.n);
   scene.add(group);
   return group;
@@ -400,6 +489,7 @@ function gardenRect(t) {
   const beams = [];
   const flags = [];
   const tables = [];
+  const trees = [];
   const halfE = ew / 2 - 0.6;
   const halfN = ns / 2 - 0.6;
   for (const se of [-1, 1]) {
@@ -412,27 +502,32 @@ function gardenRect(t) {
   flags.push([e - halfE, n - halfN], [e + halfE, n - halfN], [e - halfE, n + halfN], [e + halfE, n + halfN]);
 
   const rot = ew > ns ? Math.PI / 2 : 0;
-  for (const side of [-1, 1]) {
-    for (let i = -1; i <= 1; i++) {
-      if (ew > ns) tables.push([e + side * 2.2, n + i * 2.4, rot]);
-      else tables.push([e + i * 2.4, n + side * 2.2, rot]);
+  const longE = ew >= ns;
+  const cols = longE ? 3 : 2;
+  const rows = longE ? 2 : 3;
+  for (let c = 0; c < cols; c++) {
+    for (let r = 0; r < rows; r++) {
+      const ue = -ew / 2 + 2.2 + (c * Math.max(0, ew - 4.4)) / Math.max(1, cols - 1);
+      const un = -ns / 2 + 2.2 + (r * Math.max(0, ns - 4.4)) / Math.max(1, rows - 1);
+      tables.push([e + (cols === 1 ? 0 : ue), n + (rows === 1 ? 0 : un), rot]);
     }
   }
+  trees.push([e - halfE - 1.2, n], [e + halfE + 1.2, n + halfN * 0.4]);
 
   const fences = [];
   const gap = 8;
   if (ew <= ns) {
-    fences.push({ e, n: n - halfN, ew: ew, ns: 0.35 });
-    fences.push({ e, n: n + halfN, ew: ew, ns: 0.35 });
+    fences.push({ e, n: n - halfN, ew, ns: 0.85 });
+    fences.push({ e, n: n + halfN, ew, ns: 0.85 });
     const front = t.door === 'east' ? e + halfE : e - halfE;
-    fences.push({ e: front, n: n - (span / 4 + gap / 4), ew: 0.35, ns: Math.max(1, span / 2 - gap) });
-    fences.push({ e: front, n: n + (span / 4 + gap / 4), ew: 0.35, ns: Math.max(1, span / 2 - gap) });
+    fences.push({ e: front, n: n - (span / 4 + gap / 4), ew: 0.85, ns: Math.max(1, span / 2 - gap) });
+    fences.push({ e: front, n: n + (span / 4 + gap / 4), ew: 0.85, ns: Math.max(1, span / 2 - gap) });
   } else {
-    fences.push({ e: e - halfE, n, ew: 0.35, ns });
-    fences.push({ e: e + halfE, n, ew: 0.35, ns });
+    fences.push({ e: e - halfE, n, ew: 0.85, ns });
+    fences.push({ e: e + halfE, n, ew: 0.85, ns });
     const front = t.door === 'north' ? n + halfN : n - halfN;
-    fences.push({ e: e - 6, n: front, ew: Math.max(2, span / 2 - gap), ns: 0.35 });
-    fences.push({ e: e + 6, n: front, ew: Math.max(2, span / 2 - gap), ns: 0.35 });
+    fences.push({ e: e - 6, n: front, ew: Math.max(2, span / 2 - gap), ns: 0.85 });
+    fences.push({ e: e + 6, n: front, ew: Math.max(2, span / 2 - gap), ns: 0.85 });
   }
-  return { e, n, ew, ns, posts, beams, flags, tables, fences };
+  return { e, n, ew, ns, posts, beams, flags, tables, fences, trees };
 }

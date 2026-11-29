@@ -4,7 +4,7 @@ import { grassTexture, signTexture, lozengeTexture, woodTexture, asphaltTexture 
 import { isSignature, buildSignature, buildKaefer } from './festzelt.js';
 import { buildHacker } from './hacker.js';
 import { dressWorld } from './dress.js';
-import { boxFrom } from './collide.js';
+import { boxFrom, sealFootprint } from './collide.js';
 
 const SUN = new THREE.Vector3(-0.78, 0.46, 0.32).normalize();
 
@@ -85,16 +85,16 @@ export function createWorld(scene, { shadows }) {
     const y0 = groundY(t.e);
     const base = at(t.e, t.n, y0);
     doors.push(doorOf(t));
+    if (t.kind === 'big') sealFootprint(boxes, t);
+    else boxes.push(boxFrom(t.e, t.n, t.ew, t.ns, 0.2));
     if (t.id === 'kaefer') {
       detailGroups.push(buildKaefer(t, { scene, y0, boxes }));
       return;
     }
     if (t.id === 'hacker') {
-      boxes.push(boxFrom(t.e, t.n, t.ew, t.ns));
       detailGroups.push(buildHacker(t, { scene, y0, boxes, flags }));
       return;
     }
-    boxes.push(boxFrom(t.e, t.n, t.ew, t.ns));
     if (t.kind === 'stall') {
       buildStall(t, base, y0);
       return;

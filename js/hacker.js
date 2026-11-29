@@ -300,8 +300,12 @@ export function buildHacker(t, { scene, y0, boxes, flags }) {
   addBulbs(group, bulbs);
 
   // Forecourt booths, clear of the centre door.
-  addBooth(group, boxes, east + 7, t.n + 14, 'Feinkost', '#e07a2f');
-  addBooth(group, boxes, east + 7, t.n - 14, 'Leberkäs', '#c4493c');
+  addBooth(group, boxes, east + 7, t.n + 16, 'Feinkost', '#e07a2f');
+  addBooth(group, boxes, east + 7, t.n - 16, 'Leberkäs', '#c4493c');
+  addBooth(group, boxes, east + 12, t.n + 8, 'Brezn', '#c9a060');
+  addBooth(group, boxes, east + 12, t.n - 8, 'Hendl', '#a33b34');
+  addBooth(group, boxes, east + 12, t.n + 24, 'Maß', '#1e4a8a');
+  addBooth(group, boxes, east + 12, t.n - 24, 'Obst', '#2f6b4a');
 
   const garden = addSouthGarden(group, t, y0, south, east, boxes, seats);
   addBulbs(group, garden.bulbs);

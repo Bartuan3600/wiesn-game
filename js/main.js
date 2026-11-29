@@ -145,6 +145,13 @@ const POSES = {
   hall34: { e: 6.2, n: 0, yaw: 0.7, pitch: 0.25, zoom: 0.6 },
   hof: { e: 1, n: 252, yaw: -Math.PI / 2, pitch: 0.16, zoom: 0.72 },
   loewen: { e: 12, n: -70, yaw: Math.PI / 2, pitch: 0.16, zoom: 0.72 },
+  street: { e: 8, n: 100, yaw: -Math.PI / 2, pitch: 0.28, zoom: 1.2 },
+  hofclose: { e: 12, n: 252, yaw: -Math.PI / 2, pitch: 0.16, zoom: 0.82 },
+  paulaner: { e: 10, n: -70, yaw: -Math.PI / 2, pitch: 0.18, zoom: 0.82 },
+  loewenclose: { e: 16, n: -70, yaw: Math.PI / 2, pitch: 0.15, zoom: 0.75 },
+  brauclose: { e: 14, n: 44, yaw: Math.PI / 2, pitch: 0.15, zoom: 0.75 },
+  augustclose: { e: 12, n: 158, yaw: Math.PI / 2, pitch: 0.15, zoom: 0.75 },
+  schotten: { e: 8, n: 50, yaw: -Math.PI / 2, pitch: 0.18, zoom: 0.82 },
 };
 
 function applyPose(pose) {
@@ -438,6 +445,14 @@ function frame() {
   if (params.get('test') === '1' && params.has('hold') && !api.test && api.frames > 40) {
     api.test = selfTest();
   }
+  if (params.get('test') === 'collide' && !api.collideDone && api.frames > 8) {
+    api.collideDone = true;
+    const report = runCollideTest();
+    const node = document.getElementById('testOut');
+    node.hidden = false;
+    node.textContent = JSON.stringify(report);
+    api.collideTest = report;
+  }
   if (params.get('test') === 'fps' && !api.fpsDone && crowd.guests && api.frames > 30) {
     api.fpsSamples = api.fpsSamples || [];
     api.fpsSamples.push(dt);
@@ -470,6 +485,7 @@ const api = {
   ready: false,
   frames: 0,
   player,
+  collision,
   input: input.state,
   collision,
   doors: world.doors,
@@ -501,6 +517,49 @@ function stepVertical(dt, jump) {
   }
   player.position.y = y;
   return air;
+}
+
+function runCollideTest() {
+  const ids = ['hacker', 'hofbraeu', 'loewen', 'paulaner', 'schottenhamel', 'augustiner', 'braeurosl', 'ochsen'];
+  const probes = ids.map((id) => {
+    const t = tents.find((tent) => tent.id === id);
+    return t ? probeSolidWall(t) : { id, missing: true, blocked: false, penetrated: true };
+  });
+  const pose = interior.enter({ x: 0, z: 0, yaw: 0 });
+  const aisle = interior.blocked(2.4, pose.z + 6, 0.42);
+  const hallWall = interior.blocked(22.1, pose.z + 6, 0.42);
+  interior.leave();
+  const pass = probes.every((p) => p.blocked && !p.penetrated) && hallWall && !aisle;
+  return { pass, hallWall, aisleFree: !aisle, probes };
+}
+
+function probeSolidWall(t) {
+  const side = t.door === 'east' ? 'west' : t.door === 'west' ? 'east' : t.door === 'north' ? 'south' : 'north';
+  let x = t.e;
+  let z = -t.n;
+  let dirX = 0;
+  let dirZ = 0;
+  let wallX = t.e;
+  let wallZ = -t.n;
+  if (side === 'west' || side === 'east') {
+    wallX = t.e + (side === 'east' ? t.ew / 2 : -t.ew / 2);
+    x = wallX + (side === 'east' ? 2.4 : -2.4);
+    dirX = side === 'east' ? -1 : 1;
+  } else {
+    wallZ = -(t.n + (side === 'north' ? t.ns / 2 : -t.ns / 2));
+    z = wallZ + (side === 'north' ? -2.4 : 2.4);
+    dirZ = side === 'north' ? 1 : -1;
+  }
+  for (let i = 0; i < 28; i++) {
+    const next = collision.move(x, z, dirX * 0.35, dirZ * 0.35, 0.42);
+    x = next.x;
+    z = next.z;
+  }
+  const penetrated = side === 'west' || side === 'east'
+    ? (dirX > 0 ? x > wallX + 0.35 : x < wallX - 0.35)
+    : (dirZ > 0 ? z > wallZ + 0.35 : z < wallZ - 0.35);
+  const blocked = collision.blocked(wallX, wallZ, 0.42);
+  return { id: t.id, side, blocked, penetrated };
 }
 
 function applyLocomotion(dt, circles) {
