@@ -784,8 +784,12 @@ function buildKiosks(scene, boxes) {
     spots.push([4.2, n, spots.length % BOOTH_LABELS.length]);
   }
   if (!spots.length) return;
-  const base = new THREE.InstancedMesh(new THREE.BoxGeometry(2.5, 2.15, 2.1), new THREE.MeshStandardMaterial({ map: woodTexture(), color: '#c4a574', roughness: 0.82 }), spots.length);
-  const awning = new THREE.InstancedMesh(new THREE.BoxGeometry(2.8, 0.14, 1.7), new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.7 }), spots.length);
+  const base = new THREE.InstancedMesh(new THREE.BoxGeometry(2.5, 1.05, 1.6), new THREE.MeshStandardMaterial({ map: woodTexture(), color: '#e2c48a', roughness: 0.82, metalness: 0 }), spots.length);
+  const jamb = new THREE.InstancedMesh(new THREE.BoxGeometry(0.16, 1.7, 1.5), new THREE.MeshStandardMaterial({ map: woodTexture(), color: '#8a5a32', roughness: 0.84, metalness: 0 }), spots.length * 2);
+  const cavity = new THREE.InstancedMesh(new THREE.BoxGeometry(2.05, 0.85, 0.08), new THREE.MeshStandardMaterial({ color: '#241910', roughness: 1 }), spots.length);
+  const lamp = new THREE.InstancedMesh(new THREE.BoxGeometry(2.1, 0.05, 0.06), new THREE.MeshBasicMaterial({ color: '#ffd588' }), spots.length);
+  const awning = new THREE.InstancedMesh(new THREE.BoxGeometry(2.9, 0.1, 1.8), new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.65, metalness: 0 }), spots.length);
+  const stripe = new THREE.InstancedMesh(new THREE.BoxGeometry(2.9, 0.07, 0.22), new THREE.MeshStandardMaterial({ color: '#f6edd8', roughness: 0.65, metalness: 0 }), spots.length);
   const colors = [new THREE.Color('#a33b34'), new THREE.Color('#2f6b4a'), new THREE.Color('#315f8a'), new THREE.Color('#e6d7b0')];
   const signs = BOOTH_LABELS.map((label) => new THREE.InstancedMesh(
     new THREE.PlaneGeometry(2.2, 0.7),
@@ -795,32 +799,56 @@ function buildKiosks(scene, boxes) {
   const signCount = [0, 0, 0, 0];
   const dummy = new THREE.Object3D();
   spots.forEach((s, i) => {
-    dummy.position.set(s[0], 1.2, -s[1]);
     dummy.rotation.set(0, 0, 0);
     dummy.scale.set(1, 1, 1);
+    dummy.position.set(s[0], 0.55, -s[1]);
     dummy.updateMatrix();
     base.setMatrixAt(i, dummy.matrix);
-    dummy.position.set(s[0], 2.55, -s[1] + 0.4);
-    dummy.rotation.x = -0.25;
+    for (const side of [-1, 1]) {
+      dummy.position.set(s[0] + side * 1.15, 1.15, -s[1]);
+      dummy.updateMatrix();
+      jamb.setMatrixAt(i * 2 + (side < 0 ? 0 : 1), dummy.matrix);
+    }
+    dummy.position.set(s[0], 1.45, -s[1] - 0.7);
+    dummy.updateMatrix();
+    cavity.setMatrixAt(i, dummy.matrix);
+    dummy.position.set(s[0], 1.95, -s[1] - 0.62);
+    dummy.updateMatrix();
+    lamp.setMatrixAt(i, dummy.matrix);
+    dummy.position.set(s[0], 2.35, -s[1] + 0.35);
+    dummy.rotation.x = -0.28;
     dummy.updateMatrix();
     awning.setMatrixAt(i, dummy.matrix);
     awning.setColorAt(i, colors[s[2]]);
+    dummy.position.set(s[0], 2.42, -s[1] + 0.95);
+    dummy.updateMatrix();
+    stripe.setMatrixAt(i, dummy.matrix);
+    stripe.setColorAt(i, colors[s[2]]);
     const sign = signs[s[2]];
     const slot = signCount[s[2]]++;
-    dummy.position.set(s[0], 3.15, -s[1] + 1.15);
+    dummy.position.set(s[0], 2.85, -s[1] + 1.15);
     dummy.rotation.set(0, 0, 0);
-    dummy.scale.set(1, 1, 1);
     dummy.updateMatrix();
     sign.setMatrixAt(slot, dummy.matrix);
     boxes.push(boxFrom(s[0], s[1], 2.5, 2.1));
   });
   signs.forEach((mesh, i) => { mesh.count = signCount[i]; });
-  scene.add(base, awning, ...signs);
+  scene.add(base, jamb, cavity, lamp, awning, stripe, ...signs);
 }
 
 function buildLamps(scene) {
   const spots = [];
-  for (let n = -60; n <= 380; n += 24) spots.push([-5, n], [19, n]);
+  const blocksDoor = (e, n) => tents.some((t) => {
+    if (t.kind !== 'big') return false;
+    const doorE = t.e + (t.door === 'east' ? t.ew / 2 : t.door === 'west' ? -t.ew / 2 : 0);
+    const doorN = t.n + (t.door === 'north' ? t.ns / 2 : t.door === 'south' ? -t.ns / 2 : 0);
+    return Math.hypot(e - doorE, n - doorN) < 16;
+  });
+  for (let n = -60; n <= 380; n += 24) {
+    for (const e of [-5, 19]) {
+      if (!blocksDoor(e, n)) spots.push([e, n]);
+    }
+  }
   const pole = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.08, 0.1, 5.2, 6), new THREE.MeshStandardMaterial({ color: '#3a342e', roughness: 0.6, metalness: 0.2 }), spots.length);
   const bulb = new THREE.InstancedMesh(new THREE.SphereGeometry(0.22, 8, 6), new THREE.MeshBasicMaterial({ color: '#ffd9a0' }), spots.length);
   const dummy = new THREE.Object3D();

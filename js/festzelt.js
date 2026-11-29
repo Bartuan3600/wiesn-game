@@ -27,19 +27,8 @@ const LABELS = {
   kaefer: ['Käfer', '#c9a060', '#c01e28'],
 };
 
-function band(ctx, w, h, text, bg, fg, y = 0.62) {
-  ctx.fillStyle = bg;
-  ctx.fillRect(0, h * (y - 0.08), w, h * 0.18);
-  ctx.fillStyle = fg;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  let size = Math.floor(h * 0.11);
-  ctx.font = `700 ${size}px Georgia, "Times New Roman", serif`;
-  while (ctx.measureText(text).width > w * 0.9 && size > 18) {
-    size -= 2;
-    ctx.font = `700 ${size}px Georgia, "Times New Roman", serif`;
-  }
-  ctx.fillText(text, w / 2, h * y);
+function band() {
+  // The crisp 3D sign is the only lettering. A second band on the cloth clipped the pergola.
 }
 
 function timber(ctx, w, h) {
@@ -194,23 +183,29 @@ function addTower(group, h, color, cap) {
     face.position.set(0, h * 0.72, 2.26);
     group.add(face);
   } else if (cap === 'lion') {
-    const roof = new THREE.Mesh(new THREE.ConeGeometry(3.2, 3.4, 4), mat('#1d4e89'));
+    for (const [yy, col] of [[0.28, '#9d1c28'], [0.55, '#1e3a8a'], [0.78, '#f7f4ee']]) {
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(2.35, 0.22, 6, 10), mat(col, 0.6));
+      ring.rotation.x = Math.PI / 2;
+      ring.position.y = h * yy;
+      group.add(ring);
+    }
+    const roof = new THREE.Mesh(new THREE.ConeGeometry(3.1, 3.2, 4), mat('#1d4e89'));
     roof.position.y = h + 1.2;
     roof.rotation.y = Math.PI / 4;
     group.add(roof);
-    const lion = new THREE.Mesh(new THREE.SphereGeometry(1.3, 8, 6), mat('#c47a2a', 0.6));
-    lion.position.y = h + 3.6;
+    const lion = new THREE.Mesh(new THREE.BoxGeometry(1.8, 1.5, 0.9), mat('#e2c44a', 0.45));
+    lion.position.y = h + 3.4;
     group.add(lion);
-    const mug = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.55, 1.6, 8), mat('#e6c56a', 0.4));
-    mug.position.set(1.6, h + 3.2, 0);
-    group.add(mug);
   } else if (cap === 'mass') {
-    const mug = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.2, 3.2, 10), mat('#f4f1ea', 0.45));
-    mug.position.y = h + 1.8;
+    const mug = new THREE.Mesh(new THREE.CylinderGeometry(2.1, 1.6, 4.4, 10), mat('#e2c44a', 0.4));
+    mug.position.y = h + 2.4;
     group.add(mug);
-    const beer = new THREE.Mesh(new THREE.CylinderGeometry(1.35, 1.35, 0.5, 10), mat('#e6c56a', 0.35));
-    beer.position.y = h + 3.2;
+    const beer = new THREE.Mesh(new THREE.CylinderGeometry(1.85, 1.85, 0.7, 10), mat('#f4e2a0', 0.3));
+    beer.position.y = h + 4.3;
     group.add(beer);
+    const handle = new THREE.Mesh(new THREE.TorusGeometry(0.7, 0.16, 6, 10), mat('#e2c44a', 0.4));
+    handle.position.set(2.1, h + 2.6, 0);
+    group.add(handle);
   } else {
     const roof = new THREE.Mesh(new THREE.ConeGeometry(3.3, 3.6, 4), mat('#f4f1ea'));
     roof.position.y = h + 1.4;
@@ -219,45 +214,67 @@ function addTower(group, h, color, cap) {
   }
 }
 
+function gableBoard(width, eave, ridge, id) {
+  const shape = new THREE.Shape();
+  shape.moveTo(-width / 2, 0);
+  shape.lineTo(width / 2, 0);
+  shape.lineTo(width / 2, eave);
+  shape.lineTo(0, ridge);
+  shape.lineTo(-width / 2, eave);
+  shape.closePath();
+  const geo = new THREE.ShapeGeometry(shape);
+  const pos = geo.attributes.position;
+  const uv = new Float32Array(pos.count * 2);
+  for (let i = 0; i < pos.count; i++) {
+    uv[i * 2] = (pos.getX(i) + width / 2) / width;
+    uv[i * 2 + 1] = pos.getY(i) / ridge;
+  }
+  geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  return new THREE.Mesh(geo, new THREE.MeshStandardMaterial({
+    map: facadeTexture(id),
+    roughness: 0.78,
+    metalness: 0,
+    side: THREE.DoubleSide,
+  }));
+}
+
 function dressFront(t, y0, group) {
   const span = t.door === 'east' || t.door === 'west' ? t.ns : t.ew;
-  const facadeW = span * 0.94;
-  const gableH = Math.min(t.ridge || 12, 13);
-  const face = faceOf(t, 0.45);
-  const board = new THREE.Mesh(
-    new THREE.PlaneGeometry(facadeW, gableH),
-    new THREE.MeshStandardMaterial({ map: facadeTexture(t.id), roughness: 0.78, metalness: 0 })
-  );
-  board.position.set(t.e + face.x, y0 + gableH * 0.46, -t.n + face.z);
+  const facadeW = span * 0.92;
+  const eave = Math.max(6.2, (t.wallH || 7) * 0.95);
+  const ridge = Math.max(eave + 3.5, t.ridge || 12);
+  const face = faceOf(t, 0.55);
+  const board = gableBoard(facadeW, eave, ridge, t.id);
+  board.position.set(t.e + face.x, y0, -t.n + face.z);
   board.rotation.y = face.rot;
   group.add(board);
   const label = LABELS[t.id];
   if (label) {
-    const signFace = faceOf(t, 0.72);
+    const signFace = faceOf(t, 0.85);
     const sign = new THREE.Mesh(
-      new THREE.PlaneGeometry(Math.min(facadeW * 0.5, 24), 2.05),
+      new THREE.PlaneGeometry(Math.min(facadeW * 0.42, 18), 1.7),
       new THREE.MeshBasicMaterial({ map: signTexture(label[0], label[1], label[2]) })
     );
-    sign.position.set(t.e + signFace.x, y0 + gableH * 0.78, -t.n + signFace.z);
+    sign.position.set(t.e + signFace.x, y0 + eave + (ridge - eave) * 0.42, -t.n + signFace.z);
     sign.rotation.y = signFace.rot;
     group.add(sign);
   }
   const along = t.door === 'north' || t.door === 'south';
-  const deckFace = faceOf(t, 1.2);
+  const deckFace = faceOf(t, 1.35);
   const deck = new THREE.Mesh(
-    new THREE.BoxGeometry(along ? facadeW * 0.78 : 1.1, 0.2, along ? 1.1 : facadeW * 0.78),
+    new THREE.BoxGeometry(along ? facadeW * 0.72 : 1.05, 0.18, along ? 1.05 : facadeW * 0.72),
     mat('#d7b56e', 0.82)
   );
-  deck.position.set(t.e + deckFace.x, y0 + gableH * 0.4, -t.n + deckFace.z);
+  deck.position.set(t.e + deckFace.x, y0 + eave * 0.55, -t.n + deckFace.z);
   group.add(deck);
-  const bloomFace = faceOf(t, 1.8);
+  const bloomFace = faceOf(t, 1.9);
   const bloom = new THREE.Mesh(
-    new THREE.BoxGeometry(along ? facadeW * 0.78 : 0.32, 0.24, along ? 0.32 : facadeW * 0.78),
+    new THREE.BoxGeometry(along ? facadeW * 0.72 : 0.28, 0.22, along ? 0.28 : facadeW * 0.72),
     mat('#c41e3a', 0.72)
   );
-  bloom.position.set(t.e + bloomFace.x, y0 + gableH * 0.4 + 0.16, -t.n + bloomFace.z);
+  bloom.position.set(t.e + bloomFace.x, y0 + eave * 0.55 + 0.14, -t.n + bloomFace.z);
   group.add(bloom);
-  emblem(t, y0, group, gableH, face);
+  emblem(t, y0, group, ridge, face);
 }
 
 function emblem(t, y0, group, gableH, face) {
@@ -266,8 +283,9 @@ function emblem(t, y0, group, gableH, face) {
   const lateral = t.door === 'east' || t.door === 'west';
   if (t.id === 'schottenhamel') {
     for (const s of [-1, 1]) {
-      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.62, 15, 8), mat('#3a5fbf', 0.7));
-      pole.position.set(px + (lateral ? 0 : s * t.ew * 0.28), y0 + 7.5, pz + (lateral ? s * t.ns * 0.28 : 0));
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.55, 14, 8), mat('#3a5fbf', 0.7));
+      const across = spanOf(t) * 0.36;
+      pole.position.set(px + (lateral ? 0 : s * across), y0 + 7, pz + (lateral ? s * across : 0));
       group.add(pole);
     }
     const medal = new THREE.Mesh(new THREE.CircleGeometry(1.25, 16), mat('#2a2118'));
@@ -315,21 +333,6 @@ function spanOf(t) {
 export function buildSignature(t, { scene, y0, boxes, flags }) {
   const group = new THREE.Group();
   dressFront(t, y0, group);
-
-  const arch = faceOf(t, 1.1);
-  const wood = mat('#4a3424', 0.8);
-  const along = t.door === 'north' || t.door === 'south';
-  for (const s of [-1, 1]) {
-    const post = new THREE.Mesh(new THREE.BoxGeometry(0.7, 4.2, 0.7), wood);
-    const ox = along ? s * 2.4 : 0;
-    const oz = along ? 0 : s * 2.4;
-    post.position.set(t.e + arch.x + ox, y0 + 2.1, -t.n + arch.z + oz);
-    group.add(post);
-  }
-  const lintel = new THREE.Mesh(new THREE.BoxGeometry(along ? 6.2 : 0.7, 0.55, along ? 0.7 : 6.2), mat(t.trim || '#e6c56a'));
-  lintel.position.set(t.e + arch.x, y0 + 4.3, -t.n + arch.z);
-  group.add(lintel);
-
   placeTower(t, y0, group);
   placeCrown(t, y0, group);
 
@@ -435,29 +438,37 @@ function placeTower(t, y0, group) {
     armbrust: ['white', 28],
   }[t.id];
   if (!spec) return;
-  const back = t.door === 'east' ? -1 : t.door === 'west' ? 1 : 0;
-  const side = t.door === 'north' || t.door === 'south' ? 1 : 0;
-  const e = t.e + (back || side) * (t.ew / 2 - 3.2);
-  const n = t.n + (t.door === 'north' ? -1 : 1) * (t.ns / 2 - 3.2);
+  const face = faceOf(t, 2.4);
+  const lateral = t.door === 'east' || t.door === 'west';
+  const across = (lateral ? t.ns : t.ew) * 0.38;
+  const side = t.id === 'augustiner' || t.id === 'paulaner' ? 1 : -1;
   const tower = new THREE.Group();
-  tower.position.set(e, y0, -n);
+  tower.position.set(
+    t.e + face.x + (lateral ? 0 : side * across),
+    y0,
+    -t.n + face.z + (lateral ? side * across : 0)
+  );
   const color = t.id === 'loewen' ? '#f4f1ea' : t.id === 'augustiner' ? '#d9d3c6' : '#f7f4ee';
   addTower(tower, spec[1], color, spec[0]);
   group.add(tower);
 }
 
 function placeCrown(t, y0, group) {
+  const face = faceOf(t, 1.1);
+  const x = t.e + face.x;
+  const z = -t.n + face.z;
+  const peak = y0 + Math.max(t.ridge || 12, 12);
   if (t.id === 'hofbraeu') {
-    const crown = new THREE.Mesh(new THREE.ConeGeometry(2.2, 3.2, 6), mat('#e6c56a', 0.45));
-    crown.position.set(t.e, y0 + t.ridge + 2.2, -t.n);
+    const crown = new THREE.Mesh(new THREE.ConeGeometry(1.6, 2.6, 6), mat('#e6c56a', 0.45));
+    crown.position.set(x, peak + 1.1, z);
     group.add(crown);
   }
   if (t.id === 'marstall') {
-    const horse = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.1, 0.7), mat('#6e2430'));
-    horse.position.set(t.e, y0 + t.ridge + 1.2, -t.n);
+    const horse = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.9, 0.6), mat('#c4a050'));
+    horse.position.set(x, peak + 0.7, z);
     group.add(horse);
-    const rider = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.9, 0.4), mat('#1a1a1a'));
-    rider.position.set(t.e, y0 + t.ridge + 2.1, -t.n);
+    const rider = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.8, 0.35), mat('#2a1c10'));
+    rider.position.set(x, peak + 1.5, z);
     group.add(rider);
   }
 }
@@ -512,7 +523,10 @@ function gardenRect(t) {
       tables.push([e + (cols === 1 ? 0 : ue), n + (rows === 1 ? 0 : un), rot]);
     }
   }
-  trees.push([e - halfE - 1.2, n], [e + halfE + 1.2, n + halfN * 0.4]);
+  trees.push(
+    [e + (ew > ns ? halfE * 0.15 : 0), n - halfN + 1.4],
+    [e + (ew > ns ? -halfE * 0.15 : 0), n + halfN - 1.4]
+  );
 
   const fences = [];
   const gap = 8;

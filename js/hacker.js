@@ -231,13 +231,15 @@ export function buildHacker(t, { scene, y0, boxes, flags }) {
   group.add(walls);
 
   const pvc = new THREE.MeshStandardMaterial({ color: PVC, roughness: 0.9 });
-  const roofN = new THREE.Mesh(new THREE.BoxGeometry(t.ew + 0.6, 0.28, t.ns * 0.52), pvc);
-  roofN.position.set(t.e, y0 + 10.4, -(t.n + t.ns * 0.22));
-  roofN.rotation.x = 0.22;
+  const roofLen = t.ew - 8;
+  const roofX = t.e - 4;
+  const roofN = new THREE.Mesh(new THREE.BoxGeometry(roofLen, 0.22, t.ns * 0.46), pvc);
+  roofN.position.set(roofX, y0 + 10.2, -(t.n + t.ns * 0.18));
+  roofN.rotation.x = 0.16;
   group.add(roofN);
-  const roofS = new THREE.Mesh(new THREE.BoxGeometry(t.ew + 0.6, 0.28, t.ns * 0.52), pvc);
-  roofS.position.set(t.e, y0 + 9.2, -(t.n - t.ns * 0.2));
-  roofS.rotation.x = -0.16;
+  const roofS = new THREE.Mesh(new THREE.BoxGeometry(roofLen, 0.22, t.ns * 0.46), pvc);
+  roofS.position.set(roofX, y0 + 9.4, -(t.n - t.ns * 0.16));
+  roofS.rotation.x = -0.12;
   group.add(roofS);
   const ventMat = new THREE.MeshStandardMaterial({ color: '#f7f4ee', roughness: 0.7 });
   for (let i = 0; i < 14; i++) {
@@ -345,29 +347,44 @@ function gableMesh(width, eave, ridge) {
 }
 
 function addBooth(group, boxes, e, n, label, color) {
-  const body = new THREE.Mesh(new THREE.BoxGeometry(4.2, 2.6, 3.2), woodMat('#c4924e'));
-  body.position.set(e, 1.3, -n);
-  group.add(body);
-  const awning = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.16, 2.2), new THREE.MeshStandardMaterial({ color, roughness: 0.7 }));
-  awning.position.set(e, 2.7, -n + 0.4);
-  awning.rotation.x = -0.2;
-  group.add(awning);
+  const wood = woodMat('#c4924e');
+  const back = new THREE.Mesh(new THREE.BoxGeometry(4.2, 2.35, 0.28), wood);
+  back.position.set(e, 1.25, -n - 1.35);
+  const left = new THREE.Mesh(new THREE.BoxGeometry(0.22, 2.35, 2.7), wood);
+  left.position.set(e - 2, 1.25, -n);
+  const right = left.clone();
+  right.position.x = e + 2;
+  const counter = new THREE.Mesh(new THREE.BoxGeometry(3.7, 0.9, 0.7), woodMat('#8a5a32'));
+  counter.position.set(e, 0.7, -n + 0.85);
+  const cavity = new THREE.Mesh(new THREE.BoxGeometry(3.6, 1.15, 0.12), new THREE.MeshStandardMaterial({ color: '#2a2118', roughness: 1 }));
+  cavity.position.set(e, 1.55, -n - 1.15);
+  const lamp = new THREE.Mesh(new THREE.BoxGeometry(3.5, 0.06, 0.08), new THREE.MeshBasicMaterial({ color: '#ffd588' }));
+  lamp.position.set(e, 2.15, -n - 1.05);
+  const awning = new THREE.Mesh(new THREE.BoxGeometry(4.7, 0.1, 2.4), new THREE.MeshStandardMaterial({ color, roughness: 0.65 }));
+  awning.position.set(e, 2.55, -n + 0.35);
+  awning.rotation.x = -0.22;
+  const stripe = new THREE.Mesh(new THREE.BoxGeometry(4.7, 0.08, 0.28), new THREE.MeshStandardMaterial({ color: '#f6edd8', roughness: 0.65 }));
+  stripe.position.set(e, 2.62, -n + 1.15);
+  stripe.rotation.x = -0.22;
+  group.add(back, left, right, counter, cavity, lamp, awning, stripe);
   const canvas = document.createElement('canvas');
   canvas.width = 512;
   canvas.height = 128;
   const ctx = canvas.getContext('2d');
-  ctx.fillStyle = color;
+  ctx.fillStyle = '#f6ecd4';
   ctx.fillRect(0, 0, 512, 128);
-  ctx.fillStyle = '#fff8e8';
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 14;
+  ctx.strokeRect(8, 8, 496, 112);
+  ctx.fillStyle = '#2a2118';
   ctx.font = '700 64px Georgia, serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(label, 256, 64);
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  const sign = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 0.8), new THREE.MeshBasicMaterial({ map: tex }));
-  sign.position.set(e + 2.2, 2.2, -n);
-  sign.rotation.y = Math.PI / 2;
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 0.78), new THREE.MeshBasicMaterial({ map: tex }));
+  sign.position.set(e, 2.95, -n + 1.45);
   group.add(sign);
   boxes.push(boxFrom(e, n, 4.2, 3.2));
 }
